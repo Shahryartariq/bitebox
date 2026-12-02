@@ -4,7 +4,7 @@
 
 Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes from around the world, including Pakistani favourites, find dishes you can cook with what's already in your kitchen, or paste a link from any recipe site. When you're out of an ingredient, one tap shows what to use instead, and you can ask for changes like "make it spicier", "cook it without oil" or "make it vegetarian".
 
-**Live demo:** https://bitebox-one.vercel.app
+**Live demo:** https://bitebox-recipes.vercel.app
 
 ![Bitebox home page](docs/screenshots/home.jpg)
 
