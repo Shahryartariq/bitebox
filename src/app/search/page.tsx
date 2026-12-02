@@ -163,6 +163,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
       ) : null}
 
       <div className="mt-10">
+        {total ? <h2 className="sr-only">{searched ? "Results" : "Recipes"}</h2> : null}
         {pantryHits.length ? (
           <RecipeGrid label="Recipes">
             {pantryHits.slice(from, to).map((hit, i) => (

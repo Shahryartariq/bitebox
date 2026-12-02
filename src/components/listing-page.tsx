@@ -61,6 +61,9 @@ export function ListingPage({
       <h1 className="mt-6 text-4xl sm:text-5xl">{title}</h1>
       <p className="mt-3 max-w-prose text-lg text-muted">{intro}</p>
       <div className="mt-10">
+        <h2 className="sr-only">
+          All {recipes.length} {recipes.length === 1 ? "recipe" : "recipes"}
+        </h2>
         <RecipeGrid label={title}>
           {recipes.map((r, i) => (
             // With a banner on top, the banner is the big first image; the cards can wait.
