@@ -3,6 +3,8 @@ import { expect, test } from "./fixtures";
 
 const PAGES = [
   "/",
+  "/search",
+  "/search?page=2",
   "/search?q=chicken",
   "/search?have=chicken,garlic",
   "/recipe/52772-teriyaki-chicken-casserole",

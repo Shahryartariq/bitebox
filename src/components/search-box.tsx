@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { usePantry } from "@/lib/client/storage";
 import { parsePantryInput } from "@/lib/search";
 import { looksLikeUrl, toUrl } from "@/lib/text";
@@ -14,11 +14,14 @@ const POPULAR = ["Biryani", "Chicken karahi", "Nihari", "Pasta", "Daal", "Desser
 export function SearchBox({
   initialMode = "dish",
   initialQuery = "",
+  initialHave,
   size = "hero",
   showPopular = false,
 }: {
   initialMode?: Mode;
   initialQuery?: string;
+  /** Ingredients from the page address; the list shows what the results were found for. */
+  initialHave?: string[];
   size?: "hero" | "compact";
   showPopular?: boolean;
 }) {
@@ -26,7 +29,15 @@ export function SearchBox({
   const [mode, setMode] = useState<Mode>(initialMode);
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState("");
-  const { pantry, add, remove, clear } = usePantry();
+  const { pantry, add, remove, clear, replace } = usePantry();
+
+  // A shared or bookmarked link can list other ingredients than this browser remembers.
+  const haveKey = initialHave?.join(",") ?? "";
+  useEffect(() => {
+    if (haveKey && haveKey !== pantry.join(",")) replace(haveKey.split(","));
+    // Only when the address changes, not on every edit of the list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [haveKey]);
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const hero = size === "hero";

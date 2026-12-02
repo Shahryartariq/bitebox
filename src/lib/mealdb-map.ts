@@ -1,3 +1,4 @@
+import { cuisineWords } from "./cuisine-names";
 import { splitSteps } from "./ingredients";
 import { normalize, slugify, tokens } from "./text";
 import type { Ingredient, Recipe, RecipeSummary } from "./types";
@@ -122,7 +123,11 @@ export function toRecord(meal: RawMeal): MealRecord {
     tags,
     nameWords: tokens(`${summary.title} ${clean(meal.strMealAlternate)}`),
     ingredientWords: tokens(ingredients.join(" ")),
-    otherWords: tokens([summary.cuisine, summary.category, clean(meal.strArea), ...tags].filter(Boolean).join(" ")),
+    otherWords: tokens(
+      [summary.cuisine, ...cuisineWords(summary.cuisine), summary.category, clean(meal.strArea), ...tags]
+        .filter(Boolean)
+        .join(" "),
+    ),
     normalizedName: normalize(summary.title),
   };
 }
@@ -144,5 +149,8 @@ export function sizedImage(url: string | undefined, size: "small" | "medium" | "
       return url;
     }
   }
-  return /themealdb\.com\/images\//.test(url) && !/\/(small|medium|large)$/.test(url) ? `${url}/${size}` : url;
+  if (!/themealdb\.com\/images\//.test(url)) return url;
+  const base = url.replace(/\/(small|medium|large)$/, "");
+  // TheMealDB's "/large" copy is only 500px; the original (700px) is the sharpest it has.
+  return size === "large" ? base : `${base}/${size}`;
 }

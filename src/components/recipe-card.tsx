@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sizedImage } from "@/lib/mealdb-map";
+import { responsiveImage } from "@/lib/images";
 import type { RecipeSummary } from "@/lib/types";
 
 export function RecipeCard({
@@ -13,16 +13,18 @@ export function RecipeCard({
   missing?: string[];
   priority?: boolean;
 }) {
-  const image = sizedImage(recipe.image, "medium");
+  const image = responsiveImage(recipe.image, "card");
   return (
     <li className="group relative flex flex-col">
       <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-surface-3">
         {image ? (
           <img
-            src={image}
+            src={image.src}
+            srcSet={image.srcSet}
+            sizes={image.sizes}
             alt=""
-            width={700}
-            height={525}
+            width={600}
+            height={450}
             loading={priority ? "eager" : "lazy"}
             fetchPriority={priority ? "high" : undefined}
             decoding="async"

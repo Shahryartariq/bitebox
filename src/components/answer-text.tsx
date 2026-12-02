@@ -1,15 +1,15 @@
 import { Fragment } from "react";
 
-/** Render **bold** inside a line, as React elements (never as HTML). */
+/** Render **bold** and *italic* inside a line, as React elements (never as HTML). */
 function inline(text: string, keyPrefix: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, i) =>
-    part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
-      <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>
-    ) : (
-      <Fragment key={`${keyPrefix}-${i}`}>{part.replace(/\*\*/g, "")}</Fragment>
-    ),
-  );
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g);
+  return parts.map((part, i) => {
+    const key = `${keyPrefix}-${i}`;
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4)
+      return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) return <em key={key}>{part.slice(1, -1)}</em>;
+    return <Fragment key={key}>{part.replace(/\*\*/g, "")}</Fragment>;
+  });
 }
 
 /** A tiny, safe renderer for the helper's answers: paragraphs, bullet and numbered lists, bold. */

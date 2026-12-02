@@ -62,6 +62,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
+  // Addresses from the earlier version of the site, which search engines may still have.
+  async redirects() {
+    return [
+      { source: "/meals/share", destination: "/create", permanent: true },
+      { source: "/meals/:slug*", destination: "/search", permanent: true },
+      { source: "/meals", destination: "/search", permanent: true },
+      { source: "/community", destination: "/", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

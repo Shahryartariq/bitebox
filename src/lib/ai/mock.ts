@@ -17,7 +17,7 @@ export function mockSubstitute(ingredient: string): SubstituteResult {
     options: [
       {
         swap: `Sample swap for ${ingredient}`,
-        amount: "Same amount",
+        amount: "Same amount of sample swap",
         how: "Use it exactly where the recipe uses the original.",
         effect: "Slightly different flavour.",
         fit: "good",

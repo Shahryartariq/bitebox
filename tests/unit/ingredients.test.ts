@@ -132,7 +132,7 @@ describe("pantry matching", () => {
   });
   it("doesn't match different things", () => {
     expect(pantryCovers("chicken stock", "chicken breasts")).toBe(false);
-    expect(pantryCovers("rice", "rice stick noodles")).toBe(true);
+    expect(pantryCovers("rice", "rice stick noodles")).toBe(false);
     expect(pantryCovers("garlic", "ginger")).toBe(false);
     expect(pantryCovers("fresh", "fresh basil")).toBe(false);
   });

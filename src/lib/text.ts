@@ -45,10 +45,37 @@ const STOP_WORDS = new Set([
   "quick",
 ]);
 
+/** Spellings people use for the same dish or ingredient, mapped to one word for search. */
+const SEARCH_SYNONYMS: Record<string, string> = {
+  daal: "dal",
+  dhal: "dal",
+  dahl: "dal",
+  kabab: "kebab",
+  kabob: "kebab",
+  kebabs: "kebab",
+  kababs: "kebab",
+  biriyani: "biryani",
+  briyani: "biryani",
+  yoghurt: "yogurt",
+  eggplant: "aubergine",
+  brinjal: "aubergine",
+  baingan: "aubergine",
+  zucchini: "courgette",
+  cilantro: "coriander",
+  shrimp: "prawn",
+  shrimps: "prawn",
+  garbanzo: "chickpea",
+  chana: "chickpea",
+  chole: "chickpea",
+  chawal: "rice",
+  murgh: "chicken",
+};
+
 export function tokens(input: string): string[] {
   return normalize(input)
     .split(" ")
     .filter((t) => t && !STOP_WORDS.has(t))
+    .map((t) => SEARCH_SYNONYMS[t] ?? t)
     .map(singular);
 }
 
@@ -135,4 +162,24 @@ export function formatDuration(iso: string | undefined): string | undefined {
 
 export function truncate(input: string, max: number): string {
   return input.length <= max ? input : `${input.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** A dish name guessed from a recipe link: ".../recipe/16354/easy-meatloaf/" → "Easy meatloaf". */
+export function titleFromUrl(url: string): string | undefined {
+  try {
+    const parts = new URL(url).pathname.split("/").filter(Boolean);
+    for (const part of parts.reverse()) {
+      const words = decodeURIComponent(part)
+        .replace(/\.[a-z]{2,5}$/i, "")
+        .split(/[-_+]+/)
+        .filter((w) => /[a-z]/i.test(w) && !/^\d+$/.test(w) && !/^(recipes?|index|amp)$/i.test(w));
+      if (words.length >= 1 && words.join(" ").length >= 4) {
+        const text = words.join(" ").toLowerCase().slice(0, 80);
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      }
+    }
+  } catch {
+    /* not a URL */
+  }
+  return undefined;
 }

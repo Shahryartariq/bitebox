@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { QUICK_ASKS, type QuickAsk, type RecipeRef } from "@/lib/ai/schemas";
+import { QUICK_ASKS, type QuickAsk } from "@/lib/ai/quick-asks";
+import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
 import { AiError, askKitchenHelper, type ChatMessage } from "@/lib/client/ai";
 import { AnswerText } from "./answer-text";
 
@@ -16,7 +17,15 @@ const QUICK_LABELS: Record<QuickAsk, string> = {
   serve: "What goes with it?",
 };
 
-export function KitchenHelper({ recipe, title }: { recipe: RecipeRef; title: string }) {
+export function KitchenHelper({
+  recipe,
+  title,
+  cooking,
+}: {
+  recipe: RecipeRef;
+  title: string;
+  cooking?: CookingInput;
+}) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
@@ -41,16 +50,26 @@ export function KitchenHelper({ recipe, title }: { recipe: RecipeRef; title: str
     const controller = new AbortController();
     controllerRef.current = controller;
     requestAnimationFrame(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    let partial = "";
+    const onText = (text: string) => {
+      partial = text;
+      setStreaming(text);
+    };
     try {
-      const answer = await askKitchenHelper(recipe, history, setStreaming, controller.signal);
+      const answer = await askKitchenHelper(recipe, history, onText, controller.signal, cooking);
       setMessages([...history, { role: "assistant", content: answer.slice(0, 1200) }]);
       setAnnounce("Answer ready.");
     } catch (err) {
-      if ((err as Error).name !== "AbortError") {
-        setError(err instanceof AiError ? err.message : "The AI couldn't answer. Please try again.");
+      const stopped = (err as Error).name === "AbortError";
+      if (stopped && partial.trim()) {
+        // Keep what already arrived when the cook presses Stop.
+        setMessages([...history, { role: "assistant", content: `${partial.trim().slice(0, 1150)} …` }]);
+        setAnnounce("Answer stopped.");
+      } else {
+        if (!stopped) setError(err instanceof AiError ? err.message : "The AI couldn't answer. Please try again.");
+        setMessages(history.slice(0, -1));
+        setQuestion(content);
       }
-      setMessages(history.slice(0, -1));
-      setQuestion(content);
     } finally {
       setStreaming("");
       setBusy(false);

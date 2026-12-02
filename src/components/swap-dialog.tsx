@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { RecipeRef, SubstituteResult } from "@/lib/ai/schemas";
+import type { CookingInput, RecipeRef, SubstituteResult } from "@/lib/ai/schemas";
 import { AiError, fetchSubstitutes } from "@/lib/client/ai";
 import type { Ingredient } from "@/lib/types";
 
@@ -17,14 +17,24 @@ const FIT_LABEL: Record<SubstituteResult["options"][number]["fit"], string> = {
   "in a pinch": "In a pinch",
 };
 
+/** The swap the cook picked: what to use and how much. */
+export interface ChosenSwap {
+  swap: string;
+  amount: string;
+}
+
 export function SwapDialog({
   recipe,
   ingredient,
+  cooking,
   onClose,
+  onUse,
 }: {
   recipe: RecipeRef;
   ingredient: Ingredient | null;
+  cooking?: CookingInput;
   onClose: () => void;
+  onUse?: (choice: ChosenSwap) => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const cache = useRef(new Map<string, SubstituteResult>());
@@ -48,7 +58,7 @@ export function SwapDialog({
     }
     const controller = new AbortController();
     setState({ status: "loading" });
-    fetchSubstitutes(recipe, ingredient, controller.signal)
+    fetchSubstitutes(recipe, ingredient, controller.signal, cooking)
       .then((result) => {
         cache.current.set(key, result);
         setState({ status: "done", result });
@@ -58,6 +68,8 @@ export function SwapDialog({
         setState({ status: "error", message: error instanceof AiError ? error.message : "Swaps couldn't be loaded." });
       });
     return () => controller.abort();
+    // cooking is read when the dialog opens; a change while it's open doesn't need a new answer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ingredient, recipe, attempt]);
 
   return (
@@ -126,6 +138,16 @@ export function SwapDialog({
                       <p className="mt-1 font-semibold">{option.amount}</p>
                       <p className="mt-1 text-[0.95rem]">{option.how}</p>
                       <p className="mt-1 text-sm text-muted">{option.effect}</p>
+                      {onUse ? (
+                        <button
+                          type="button"
+                          onClick={() => onUse({ swap: option.swap, amount: option.amount })}
+                          className="btn btn-quiet btn-sm mt-3"
+                          aria-label={`Use ${option.swap} instead`}
+                        >
+                          Use this
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ol>
@@ -140,7 +162,8 @@ export function SwapDialog({
                   </p>
                 ) : null}
                 <p className="mt-4 text-xs text-muted">
-                  Suggested by AI. Check labels if you cook for someone with allergies.
+                  {onUse ? "Tap Use this to put the swap in your ingredient list. " : ""}Suggested by AI. Check labels
+                  if you cook for someone with allergies.
                 </p>
               </>
             ) : null}

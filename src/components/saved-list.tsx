@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSaved } from "@/lib/client/storage";
 import { useHydrated } from "@/lib/client/use-hydrated";
-import { sizedImage } from "@/lib/mealdb-map";
+import { responsiveImage } from "@/lib/images";
 
 export function SavedList() {
   const { saved, remove } = useSaved();
@@ -26,7 +26,7 @@ export function SavedList() {
   return (
     <ul className="mt-10 grid grid-cols-1 gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-3" aria-label="Saved recipes">
       {saved.map((item) => {
-        const image = sizedImage(item.image, "medium");
+        const image = responsiveImage(item.image, "thumb");
         const kind = item.key.startsWith("ai:")
           ? "Written by AI"
           : item.key.startsWith("web:")
@@ -37,7 +37,9 @@ export function SavedList() {
             <div className="size-24 shrink-0 overflow-hidden rounded-2xl bg-surface-2">
               {image ? (
                 <img
-                  src={image}
+                  src={image.src}
+                  srcSet={image.srcSet}
+                  sizes={image.sizes}
                   alt=""
                   width={96}
                   height={96}

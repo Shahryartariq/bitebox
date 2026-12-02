@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { RecipeSummary } from "@/lib/types";
 import { JsonLd } from "./json-ld";
 import { RecipeCard, RecipeGrid } from "./recipe-card";
+import { responsiveImage } from "@/lib/images";
 import { breadcrumbJsonLd } from "@/lib/seo";
 
 export function ListingPage({
@@ -17,6 +18,7 @@ export function ListingPage({
   crumbs: Array<{ name: string; path: string }>;
   banner?: { src: string; credit: { name: string; url: string } };
 }) {
+  const bannerImage = banner ? responsiveImage(banner.src, "banner") : undefined;
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
       <JsonLd data={breadcrumbJsonLd(crumbs)} />
@@ -32,13 +34,15 @@ export function ListingPage({
           <li aria-current="page">{crumbs[crumbs.length - 1]?.name}</li>
         </ol>
       </nav>
-      {banner ? (
+      {banner && bannerImage ? (
         <figure className="mt-5">
           <img
-            src={banner.src}
+            src={bannerImage.src}
+            srcSet={bannerImage.srcSet}
+            sizes={bannerImage.sizes}
             alt=""
             width={1600}
-            height={600}
+            height={533}
             fetchPriority="high"
             className="aspect-[3/1] w-full rounded-3xl object-cover sm:aspect-[4/1]"
           />
@@ -59,7 +63,8 @@ export function ListingPage({
       <div className="mt-10">
         <RecipeGrid label={title}>
           {recipes.map((r, i) => (
-            <RecipeCard key={r.id} recipe={r} priority={i < 3} />
+            // With a banner on top, the banner is the big first image; the cards can wait.
+            <RecipeCard key={r.id} recipe={r} priority={!banner && i < 3} />
           ))}
         </RecipeGrid>
       </div>

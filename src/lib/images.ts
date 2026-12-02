@@ -1,0 +1,110 @@
+/**
+ * Responsive recipe photos. Unsplash resizes and crops on its CDN (w, h, q); TheMealDB serves
+ * fixed copies at 350px ("/medium"), 500px ("/large") and the 700px original. A srcset lets the
+ * browser pick the smallest copy that is sharp on the visitor's screen, and keeps the preload
+ * hints Next sends for prefetched pages small.
+ */
+
+export interface ImageSources {
+  src: string;
+  srcSet?: string;
+  sizes?: string;
+}
+
+type Preset = {
+  /** Unsplash widths to offer. */
+  widths: number[];
+  /** Height divided by width when the photo should be cropped (Unsplash only). */
+  ratio?: number;
+  /** TheMealDB copies to offer. */
+  mealdb: Array<"small" | "medium" | "large" | "original">;
+  sizes: string;
+};
+
+export const IMAGE_PRESETS = {
+  /** Recipe cards in 1–4 column grids. */
+  card: {
+    widths: [400, 600, 800],
+    ratio: 3 / 4,
+    mealdb: ["medium", "large", "original"],
+    sizes: "(min-width: 1024px) 280px, (min-width: 640px) 46vw, 92vw",
+  },
+  /** The big photo at the top of a recipe page. */
+  hero: {
+    widths: [640, 900, 1200],
+    ratio: 3 / 4,
+    mealdb: ["large", "original"],
+    sizes: "(min-width: 1152px) 540px, (min-width: 768px) 46vw, 92vw",
+  },
+  /** Wide banners on listing pages. */
+  banner: {
+    widths: [640, 960, 1280, 1600],
+    ratio: 1 / 3,
+    mealdb: ["original"],
+    sizes: "(min-width: 1152px) 1104px, 94vw",
+  },
+  /** The photo collage next to the home page search box. */
+  collage: {
+    widths: [300, 450, 600],
+    mealdb: ["original"],
+    sizes: "(min-width: 1152px) 260px, (min-width: 1024px) 22vw, 46vw",
+  },
+  /** Small square thumbnails (saved recipes). */
+  thumb: {
+    widths: [200, 300],
+    ratio: 1,
+    mealdb: ["small", "medium"],
+    sizes: "96px",
+  },
+} satisfies Record<string, Preset>;
+
+export type ImagePreset = keyof typeof IMAGE_PRESETS;
+
+const MEALDB_WIDTH = { small: 150, medium: 350, large: 500, original: 700 } as const;
+
+export function isUnsplash(url: string): boolean {
+  return url.startsWith("https://images.unsplash.com/");
+}
+
+export function mealdbBase(url: string): string | undefined {
+  if (!/^https:\/\/www\.themealdb\.com\/images\//.test(url)) return undefined;
+  return url.replace(/\/(small|medium|large)$/, "");
+}
+
+/** An Unsplash photo at a given width (and crop), at a quality that looks good on food. */
+export function unsplashAt(url: string, width: number, ratio?: number, quality = 60): string {
+  try {
+    const u = new URL(url);
+    u.searchParams.set("auto", "format");
+    u.searchParams.set("fit", "crop");
+    u.searchParams.set("w", String(width));
+    if (ratio) u.searchParams.set("h", String(Math.round(width * ratio)));
+    else u.searchParams.delete("h");
+    u.searchParams.set("q", String(quality));
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+/** src, srcSet and sizes for an <img>. Unknown hosts (imported recipes) get the plain URL. */
+export function responsiveImage(
+  url: string | undefined,
+  preset: ImagePreset,
+  ratio?: number,
+): ImageSources | undefined {
+  if (!url) return undefined;
+  const p: Preset = IMAGE_PRESETS[preset];
+  if (isUnsplash(url)) {
+    const crop = ratio ?? p.ratio;
+    const srcSet = p.widths.map((w) => `${unsplashAt(url, w, crop)} ${w}w`).join(", ");
+    return { src: unsplashAt(url, p.widths[Math.min(1, p.widths.length - 1)]!, crop), srcSet, sizes: p.sizes };
+  }
+  const base = mealdbBase(url);
+  if (base) {
+    const copy = (size: keyof typeof MEALDB_WIDTH) => (size === "original" ? base : `${base}/${size}`);
+    const srcSet = p.mealdb.map((size) => `${copy(size)} ${MEALDB_WIDTH[size]}w`).join(", ");
+    return { src: copy(p.mealdb[p.mealdb.length - 1]!), srcSet, sizes: p.sizes };
+  }
+  return { src: url };
+}

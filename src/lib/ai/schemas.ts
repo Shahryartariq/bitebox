@@ -24,20 +24,22 @@ export const recipeRef = z.discriminatedUnion("kind", [
 ]);
 export type RecipeRef = z.infer<typeof recipeRef>;
 
-export const QUICK_ASKS = {
-  spicier: "Make it spicier. Tell me what to add, how much, and at which step.",
-  creamier: "Make it creamier. Tell me what to add or change, how much, and at which step.",
-  "no-oil": "How do I cook this without oil? Keep it from sticking or drying out.",
-  "no-salt": "How do I make this without salt and still keep it tasty?",
-  vegetarian: "Make this vegetarian. What should I swap and how do the steps change?",
-  lighter: "Make this lighter and healthier without losing the main flavour.",
-  faster: "How can I make this faster on a weeknight?",
-  serve: "What should I serve with this?",
-} as const;
-export type QuickAsk = keyof typeof QUICK_ASKS;
+/**
+ * What the cook has changed on the page: the amount they picked (Half, Double…) and the swaps
+ * they applied. The AI uses it so its amounts match what the cook sees.
+ */
+export const cookingInput = z.object({
+  scale: z.union([z.literal(0.5), z.literal(1), z.literal(2), z.literal(3)]).default(1),
+  swaps: z
+    .array(z.object({ from: shortText(160), to: shortText(160) }))
+    .max(20)
+    .default([]),
+});
+export type CookingInput = z.infer<typeof cookingInput>;
 
 export const askRequest = z.object({
   recipe: recipeRef,
+  cooking: cookingInput.optional(),
   messages: z
     .array(z.object({ role: z.enum(["user", "assistant"]), content: shortText(1200) }))
     .min(1)
@@ -52,6 +54,7 @@ export const askRequest = z.object({
 export const substituteRequest = z.object({
   recipe: recipeRef,
   ingredient: ingredientInput,
+  cooking: cookingInput.optional(),
 });
 
 export const substituteResult = z.object({
@@ -74,7 +77,7 @@ export type SubstituteResult = z.infer<typeof substituteResult>;
 
 export const recipeRequest = z.object({
   prompt: shortText(140),
-  have: z.array(shortText(40)).max(12).optional(),
+  have: z.array(shortText(40)).max(20).optional(),
 });
 
 export const generatedRecipe = z.object({
