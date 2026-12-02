@@ -254,3 +254,18 @@ describe("saved AI recipes", () => {
     expect(recipeKey(base)).toBe(recipeKey({ ...base }));
   });
 });
+
+describe("AI answer text", () => {
+  it("renders bold and italic without raw asterisks", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { AnswerText } = await import("@/components/answer-text");
+    const html = renderToStaticMarkup(
+      createElement(AnswerText, { text: "Use **⅔ cup** butter.\n\n*(Note: adds dairy.)*\n- one\n- two" }),
+    );
+    expect(html).toContain("<strong>⅔ cup</strong>");
+    expect(html).toContain("<em>(Note: adds dairy.)</em>");
+    expect(html).toContain("<li>one</li>");
+    expect(html).not.toContain("*");
+  });
+});

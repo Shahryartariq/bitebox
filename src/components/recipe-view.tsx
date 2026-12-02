@@ -29,8 +29,12 @@ interface AppliedSwap extends ChosenSwap {
 function swapText(swap: AppliedSwap, scale: Scale): string {
   const amount = swap.scale === scale ? swap.amount : scaleMeasure(swap.amount, scale / swap.scale);
   // The amount usually names the swap ("⅓ cup melted butter"); add the name when it doesn't.
-  const first = swap.swap.toLowerCase().split(/[\s+,]+/)[0] ?? "";
-  return first && amount.toLowerCase().includes(first) ? amount : `${amount} ${swap.swap}`.trim();
+  const said = amount.toLowerCase();
+  const named = swap.swap
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .some((word) => word.length >= 4 && said.includes(word));
+  return named ? amount : `${amount} ${swap.swap}`.trim();
 }
 
 function toRef(recipe: Recipe): RecipeRef {
