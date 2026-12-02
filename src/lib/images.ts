@@ -16,6 +16,8 @@ type Preset = {
   widths: number[];
   /** Height divided by width when the photo should be cropped (Unsplash only). */
   ratio?: number;
+  /** Unsplash quality, 1–100 (default 60). */
+  quality?: number;
   /** TheMealDB copies to offer. */
   mealdb: Array<"small" | "medium" | "large" | "original">;
   sizes: string;
@@ -38,8 +40,10 @@ export const IMAGE_PRESETS = {
   },
   /** Wide banners on listing pages. */
   banner: {
-    widths: [640, 960, 1280, 1600],
+    widths: [480, 720, 960, 1280, 1600],
     ratio: 1 / 3,
+    // A decorative wide photo: a little more compression is invisible here.
+    quality: 50,
     mealdb: ["original"],
     sizes: "(min-width: 1152px) 1104px, 94vw",
   },
@@ -97,8 +101,12 @@ export function responsiveImage(
   const p: Preset = IMAGE_PRESETS[preset];
   if (isUnsplash(url)) {
     const crop = ratio ?? p.ratio;
-    const srcSet = p.widths.map((w) => `${unsplashAt(url, w, crop)} ${w}w`).join(", ");
-    return { src: unsplashAt(url, p.widths[Math.min(1, p.widths.length - 1)]!, crop), srcSet, sizes: p.sizes };
+    const srcSet = p.widths.map((w) => `${unsplashAt(url, w, crop, p.quality)} ${w}w`).join(", ");
+    return {
+      src: unsplashAt(url, p.widths[Math.min(1, p.widths.length - 1)]!, crop, p.quality),
+      srcSet,
+      sizes: p.sizes,
+    };
   }
   const base = mealdbBase(url);
   if (base) {
