@@ -1,9 +1,18 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ListingPage } from "@/components/listing-page";
 import { PAKISTAN_BANNER } from "@/data/pakistani";
+import { CUISINE_WORDS } from "@/lib/cuisine-names";
 import { LOCAL_CUISINE, unsplashCredit, unsplashUrl } from "@/lib/local-recipes";
 import { getCuisine } from "@/lib/mealdb";
+import { slugify } from "@/lib/text";
+
+/** "/cuisine/indian" → "/cuisine/india", when the word belongs to exactly one country. */
+function countryForWord(slug: string): string | undefined {
+  const word = slug.replace(/-/g, " ");
+  const matches = Object.entries(CUISINE_WORDS).filter(([, words]) => words.includes(word));
+  return matches.length === 1 ? matches[0]![0] : undefined;
+}
 
 export const revalidate = 86400;
 export const dynamicParams = true;
@@ -25,8 +34,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 }
 
 export default async function CuisinePage({ params }: { params: Params }) {
-  const data = await getCuisine((await params).slug);
-  if (!data) notFound();
+  const { slug } = await params;
+  const data = await getCuisine(slug);
+  if (!data) {
+    const country = countryForWord(slug);
+    if (country) permanentRedirect(`/cuisine/${slugify(country)}`);
+    notFound();
+  }
   const { cuisine, recipes } = data;
   const isPakistan = cuisine.name === LOCAL_CUISINE;
   return (

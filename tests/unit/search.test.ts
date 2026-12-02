@@ -58,7 +58,7 @@ describe("parsePantryInput", () => {
   });
   it("drops very short or long items and caps the list", () => {
     expect(parsePantryInput("a, " + "x".repeat(50))).toEqual([]);
-    expect(parsePantryInput(Array.from({ length: 20 }, (_, i) => `item${i}`).join(","))).toHaveLength(12);
+    expect(parsePantryInput(Array.from({ length: 25 }, (_, i) => `item${i}`).join(","))).toHaveLength(20);
   });
 });
 

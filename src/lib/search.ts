@@ -1,4 +1,4 @@
-import { pantryCovers, isFreeIngredient } from "./ingredients";
+import { isBasicIngredient, isFreeIngredient, pantryCovers } from "./ingredients";
 import type { MealRecord } from "./mealdb-map";
 import { normalize, tokens } from "./text";
 import type { RecipeSummary } from "./types";
@@ -12,7 +12,7 @@ export interface SearchHit {
  * Rank meals for a free-text query. Name matches beat ingredient matches, which beat
  * cuisine/category/tag matches. Every query word must match somewhere.
  */
-export function searchMeals(records: MealRecord[], query: string, limit = 48): SearchHit[] {
+export function searchMeals(records: MealRecord[], query: string, limit = Infinity): SearchHit[] {
   const words = tokens(query);
   const phrase = normalize(query);
   if (!words.length) return [];
@@ -53,7 +53,7 @@ export interface PantryHit {
  * "What can I cook with what I have": rank meals by how many of the pantry items they use,
  * then by how few other ingredients are missing.
  */
-export function matchPantry(records: MealRecord[], pantry: string[], limit = 48): PantryHit[] {
+export function matchPantry(records: MealRecord[], pantry: string[], limit = Infinity): PantryHit[] {
   const items = [...new Set(pantry.map((p) => p.trim()).filter(Boolean))];
   if (!items.length) return [];
 
@@ -64,7 +64,7 @@ export function matchPantry(records: MealRecord[], pantry: string[], limit = 48)
     const have: string[] = [];
     const missing: string[] = [];
     for (const name of record.ingredients) {
-      if (isFreeIngredient(name)) continue;
+      if (isFreeIngredient(name) || isBasicIngredient(name)) continue;
       if (items.some((item) => pantryCovers(item, name))) have.push(name);
       else missing.push(name);
     }
@@ -85,5 +85,5 @@ export function parsePantryInput(input: string): string[] {
     .split(/,|;|\band\b|\n|\+/i)
     .map((s) => s.replace(/\s+/g, " ").trim().toLowerCase())
     .filter((s) => s.length > 1 && s.length <= 40)
-    .slice(0, 12);
+    .slice(0, 20);
 }

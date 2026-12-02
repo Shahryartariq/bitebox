@@ -15,7 +15,7 @@ export default async function CreatePage({ searchParams }: { searchParams: Param
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean)
-    .slice(0, 12);
+    .slice(0, 20);
   return (
     <CreateRecipe prompt={first(params.q).slice(0, 140)} have={have} savedKey={first(params.saved) || undefined} />
   );

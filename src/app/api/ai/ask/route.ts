@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const start = (modelId: string, providerOptions: ProviderOptions) =>
       streamText({
         model: chatModel(modelId),
-        system: `${KITCHEN_HELPER_SYSTEM}\n\n${recipeContext(recipe)}`,
+        system: `${KITCHEN_HELPER_SYSTEM}\n\n${recipeContext(recipe, body.data.cooking)}`,
         messages: body.data.messages,
         maxOutputTokens: 700,
         temperature: 0.5,

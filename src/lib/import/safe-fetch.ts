@@ -5,6 +5,15 @@ import { isIP } from "node:net";
 import { Agent, fetch as undiciFetch } from "undici";
 import { isBlockedAddress } from "./ip";
 
+/** Plain-language reasons for the HTTP errors recipe sites send. */
+export function httpErrorMessage(status: number): string {
+  if ([401, 402, 403, 451].includes(status)) return "That site doesn't let other apps read its recipes.";
+  if (status === 404 || status === 410) return "That page doesn't exist any more. Check the link.";
+  if (status === 429) return "That site is getting too many requests right now. Try again later.";
+  if (status >= 500) return "That site is having problems right now. Try again later.";
+  return "That site didn't send the page.";
+}
+
 export class ImportError extends Error {
   constructor(
     public readonly code:
@@ -118,12 +127,7 @@ export async function fetchPublicPage(raw: string): Promise<FetchedPage> {
     }
     if (!res.ok) {
       await res.body?.cancel();
-      throw new ImportError(
-        "http-error",
-        res.status === 403 || res.status === 401
-          ? "That site doesn't let other apps read its pages."
-          : `The site answered with an error (HTTP ${res.status}).`,
-      );
+      throw new ImportError("http-error", httpErrorMessage(res.status));
     }
     const type = res.headers.get("content-type") ?? "";
     if (type && !/text\/html|application\/xhtml\+xml/i.test(type)) {

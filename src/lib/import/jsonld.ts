@@ -124,6 +124,38 @@ function list(value: Json | undefined): string[] {
   return t ? [t] : [];
 }
 
+/**
+ * Ingredient lines. Each array item is one ingredient, even when it contains commas
+ * ("chicken thighs (boneless, skinless), cut into cubes"). A single string is split by line.
+ */
+function ingredientLines(value: Json | undefined): string[] {
+  if (value === undefined || value === null) return [];
+  const items = Array.isArray(value) ? value : [value];
+  return items
+    .flatMap((item) => {
+      if (typeof item === "string") return plainText(item).split(/\n+/);
+      const t = text(item);
+      return t ? [t] : [];
+    })
+    .map(tidyIngredient)
+    .filter(Boolean);
+}
+
+/** Clean up the doubled brackets and stray commas some recipe plugins write: "garlic ((, minced))". */
+export function tidyIngredient(line: string): string {
+  let out = line.replace(/\s+/g, " ").trim();
+  for (let i = 0; i < 3; i++) out = out.replace(/\(\(([^()]*)\)\)/g, "($1)");
+  return out
+    .replace(/\(\s*[,;]\s*/g, "(")
+    .replace(/\s*[,;]\s*\)/g, ")")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s+,/g, ",")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 function yieldText(value: Json | undefined): string | undefined {
   const values = (Array.isArray(value) ? value : [value]).map((v) => text(v ?? null)).filter(Boolean) as string[];
   // Many sites give ["4", "4 servings"]; take the most descriptive one.
@@ -142,9 +174,9 @@ export function extractRecipe(html: string, pageUrl: string): Recipe | null {
   if (!node) return null;
 
   const title = text(node.name ?? node.headline ?? null);
-  const ingredientLines = list(node.recipeIngredient ?? node.ingredients ?? null);
+  const ingredients = ingredientLines(node.recipeIngredient ?? node.ingredients ?? null);
   const steps = instructionSteps(node.recipeInstructions ?? null);
-  if (!title || (!ingredientLines.length && !steps.length)) return null;
+  if (!title || (!ingredients.length && !steps.length)) return null;
 
   const author = isObject(node.author)
     ? text(node.author.name ?? null)
@@ -161,7 +193,7 @@ export function extractRecipe(html: string, pageUrl: string): Recipe | null {
     cuisine: list(node.recipeCuisine ?? null)[0],
     category: list(node.recipeCategory ?? null)[0],
     tags: list(node.keywords ?? null).slice(0, 8),
-    ingredients: ingredientLines.slice(0, 60).map(parseIngredientLine),
+    ingredients: ingredients.slice(0, 60).map(parseIngredientLine),
     steps: steps.slice(0, 60),
     servings: yieldText(node.recipeYield ?? null),
     totalTime: formatDuration(text(node.totalTime ?? null)) ?? formatDuration(text(node.cookTime ?? null)),

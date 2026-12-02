@@ -3,6 +3,7 @@ import { RecipeCard, RecipeGrid } from "@/components/recipe-card";
 import { SearchBox } from "@/components/search-box";
 import { PAKISTANI_RECIPES } from "@/data/pakistani";
 import { LOCAL_CUISINE, unsplashUrl } from "@/lib/local-recipes";
+import { responsiveImage } from "@/lib/images";
 import { getCatalog, getCategories, getCuisines, getDailyPicks } from "@/lib/mealdb";
 import { SITE_DESCRIPTION } from "@/lib/site";
 import type { Category, Cuisine, RecipeSummary } from "@/lib/types";
@@ -26,7 +27,8 @@ const pakistani: RecipeSummary[] = PAKISTANI_RECIPES.map((r) => ({
 
 const COLLAGE = ["pk-chicken-biryani", "pk-chicken-karahi", "pk-chicken-tikka"]
   .map((id) => PAKISTANI_RECIPES.find((r) => r.id === id)!)
-  .filter(Boolean);
+  .filter(Boolean)
+  .map((r, i) => ({ id: r.id, image: responsiveImage(unsplashUrl(r.photo.id), "collage", i === 0 ? 1.25 : 1)! }));
 
 const STEPS = [
   {
@@ -101,10 +103,12 @@ export default async function HomePage() {
           <div className="grid grid-cols-2 gap-3" aria-hidden="true">
             <div className="relative row-span-2 overflow-hidden rounded-2xl bg-surface-3">
               <img
-                src={unsplashUrl(COLLAGE[0]!.photo.id, 800)}
+                src={COLLAGE[0]!.image.src}
+                srcSet={COLLAGE[0]!.image.srcSet}
+                sizes={COLLAGE[0]!.image.sizes}
                 alt=""
-                width={800}
-                height={1000}
+                width={600}
+                height={750}
                 fetchPriority="high"
                 className="absolute inset-0 size-full object-cover"
               />
@@ -112,10 +116,12 @@ export default async function HomePage() {
             {COLLAGE.slice(1, 3).map((r) => (
               <img
                 key={r.id}
-                src={unsplashUrl(r.photo.id, 500)}
+                src={r.image.src}
+                srcSet={r.image.srcSet}
+                sizes={r.image.sizes}
                 alt=""
-                width={500}
-                height={500}
+                width={450}
+                height={450}
                 className="aspect-square size-full rounded-2xl bg-surface-3 object-cover"
               />
             ))}

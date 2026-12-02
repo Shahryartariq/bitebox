@@ -5,7 +5,7 @@ import { RecipeView } from "@/components/recipe-view";
 import { SearchBox } from "@/components/search-box";
 import { importRecipe, type ImportResult } from "@/lib/import/import-recipe";
 import { checkAiLimits } from "@/lib/ratelimit";
-import { hostname } from "@/lib/text";
+import { hostname, titleFromUrl } from "@/lib/text";
 
 export const metadata: Metadata = {
   title: "Import a recipe",
@@ -51,7 +51,13 @@ export default async function ImportPage({ searchParams }: { searchParams: Param
   }
 
   const site = hostname(url);
-  const aiPrompt = result.code === "no-recipe" && result.title ? result.title : undefined;
+  // Offer an AI version named after the page (or the link, when the site wouldn't send the page).
+  const aiPrompt =
+    result.code === "no-recipe" && result.title
+      ? result.title
+      : result.code === "http-error" || result.code === "timeout" || result.code === "network"
+        ? titleFromUrl(url.startsWith("http") ? url : `https://${url}`)
+        : undefined;
   return (
     <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6">
       <h1 className="text-4xl sm:text-5xl">That link didn&apos;t work</h1>

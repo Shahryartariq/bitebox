@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { LogoMark } from "./logo";
+import { MobileMenu } from "./mobile-menu";
 import { ThemeToggle } from "./theme-toggle";
 
 const LINKS = [
@@ -39,29 +40,7 @@ export function SiteHeader() {
 
         <ThemeToggle />
 
-        {/* Phones: a simple menu. <details> works without JavaScript. */}
-        <details className="relative md:hidden">
-          <summary className="grid size-10 cursor-pointer list-none place-items-center rounded-full hover:bg-surface-3 [&::-webkit-details-marker]:hidden">
-            <span className="sr-only">Menu</span>
-            <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
-              <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </summary>
-          <nav
-            aria-label="Menu"
-            className="absolute right-0 top-12 w-56 rounded-2xl border border-line bg-surface p-2 shadow-xl"
-          >
-            {LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="block rounded-xl px-4 py-3 font-semibold hover:bg-surface-3"
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-        </details>
+        <MobileMenu links={LINKS} />
       </div>
     </header>
   );

@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       generateText({
         model,
         system: SUBSTITUTE_SYSTEM,
-        prompt: substitutePrompt(recipe, body.data.ingredient),
+        prompt: substitutePrompt(recipe, body.data.ingredient, body.data.cooking),
         output: Output.object({ schema: substituteResult }),
         maxOutputTokens: 1200,
         temperature: 0.4,

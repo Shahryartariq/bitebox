@@ -2,22 +2,36 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import type { RecipeRef } from "@/lib/ai/schemas";
+import type { Scale } from "@/lib/ai/quick-asks";
+import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
 import { recipeKey, usePantry, useSaved } from "@/lib/client/storage";
+import { responsiveImage } from "@/lib/images";
 import { isFreeIngredient, pantryCovers, scaleMeasure } from "@/lib/ingredients";
-import { sizedImage } from "@/lib/mealdb-map";
 import { hostname, slugify } from "@/lib/text";
 import type { Ingredient, Recipe } from "@/lib/types";
 import { AdSlot } from "./ad-slot";
 import { KitchenHelper } from "./kitchen-helper";
-import { SwapDialog } from "./swap-dialog";
+import { type ChosenSwap, SwapDialog } from "./swap-dialog";
 
-const SCALES = [
+const SCALES: Array<{ value: Scale; label: string }> = [
   { value: 0.5, label: "Half" },
   { value: 1, label: "Normal" },
   { value: 2, label: "Double" },
   { value: 3, label: "Triple" },
 ];
+
+/** A swap the cook applied, remembered with the amount setting it was suggested for. */
+interface AppliedSwap extends ChosenSwap {
+  scale: Scale;
+}
+
+/** The swap's amount, following any later change to Half/Double/Triple. */
+function swapText(swap: AppliedSwap, scale: Scale): string {
+  const amount = swap.scale === scale ? swap.amount : scaleMeasure(swap.amount, scale / swap.scale);
+  // The amount usually names the swap ("⅓ cup melted butter"); add the name when it doesn't.
+  const first = swap.swap.toLowerCase().split(/[\s+,]+/)[0] ?? "";
+  return first && amount.toLowerCase().includes(first) ? amount : `${amount} ${swap.swap}`.trim();
+}
 
 function toRef(recipe: Recipe): RecipeRef {
   const source = recipe.source;
@@ -80,26 +94,41 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const key = recipeKey(recipe);
   const { isSaved, toggle } = useSaved();
   const { pantry } = usePantry();
-  const [scale, setScale] = useState(1);
+  const [scale, setScale] = useState<Scale>(1);
   // Only what the cook ticked or unticked; the pantry list fills in the rest.
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
-  const [swapFor, setSwapFor] = useState<Ingredient | null>(null);
+  const [swaps, setSwaps] = useState<Record<number, AppliedSwap>>({});
+  const [swapFor, setSwapFor] = useState<{ index: number; ingredient: Ingredient } | null>(null);
   const [shareNote, setShareNote] = useState("");
 
   const fromPantry = useMemo(
     () => recipe.ingredients.map((ing) => pantry.some((p) => pantryCovers(p, ing.name))),
     [pantry, recipe.ingredients],
   );
-  const checked = recipe.ingredients.map((_, i) => overrides[i] ?? fromPantry[i] ?? false);
+  // A swapped ingredient counts as one the cook has, unless they untick it.
+  const checked = recipe.ingredients.map((_, i) => overrides[i] ?? (Boolean(swaps[i]) || fromPantry[i]) ?? false);
   const countable = recipe.ingredients.map((ing, i) => ({ ing, i })).filter(({ ing }) => !isFreeIngredient(ing.name));
   const haveCount = countable.filter(({ i }) => checked[i]).length;
   const saved = isSaved(key);
   const isAi = recipe.source.kind === "ai";
-  const image = recipe.source.kind === "web" ? recipe.image : sizedImage(recipe.image, "large");
+  const image = responsiveImage(recipe.image, "hero");
+
+  const cooking = useMemo<CookingInput>(
+    () => ({
+      scale,
+      swaps: Object.entries(swaps)
+        .map(([i, swap]) => {
+          const ing = recipe.ingredients[Number(i)];
+          return ing ? { from: ing.name.slice(0, 160), to: swapText(swap, scale).slice(0, 160) } : null;
+        })
+        .filter((s): s is { from: string; to: string } => s !== null),
+    }),
+    [scale, swaps, recipe.ingredients],
+  );
 
   const facts = [
     recipe.totalTime ? { icon: "clock" as const, label: "Time", value: recipe.totalTime } : null,
-    recipe.servings ? { icon: "people" as const, label: "Makes", value: recipe.servings } : null,
+    recipe.servings ? { icon: "people" as const, label: "Makes", value: scaleMeasure(recipe.servings, scale) } : null,
     recipe.cuisine ? { icon: "globe" as const, label: "Cuisine", value: recipe.cuisine } : null,
     recipe.category ? { icon: "bowl" as const, label: "Type", value: recipe.category } : null,
   ].filter((f): f is NonNullable<typeof f> => f !== null);
@@ -125,7 +154,9 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         <figure>
           {image ? (
             <img
-              src={image}
+              src={image.src}
+              srcSet={image.srcSet}
+              sizes={image.sizes}
               alt={recipe.title}
               width={1200}
               height={900}
@@ -296,6 +327,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
             {recipe.ingredients.map((ing, i) => {
               const id = `ing-${i}`;
               const measure = scaleMeasure(ing.measure, scale);
+              const swap = swaps[i];
               return (
                 <li key={`${ing.name}-${i}`} className="flex items-center gap-3 py-3">
                   <input
@@ -305,14 +337,41 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                     onChange={(e) => setOverrides((prev) => ({ ...prev, [i]: e.target.checked }))}
                     className="size-5 shrink-0 accent-[var(--basil)]"
                   />
-                  <label htmlFor={id} className={`flex-1 ${checked[i] ? "text-muted line-through" : ""}`}>
-                    {measure ? <span className="font-bold">{measure} </span> : null}
-                    <span>{ing.name}</span>
+                  <label htmlFor={id} className={`flex-1 ${checked[i] && !swap ? "text-muted line-through" : ""}`}>
+                    {swap ? (
+                      <>
+                        <span className="font-bold">{swapText(swap, scale)}</span>{" "}
+                        <span className="text-sm text-muted">
+                          instead of {[measure, ing.name].filter(Boolean).join(" ")}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {measure ? <span className="font-bold">{measure} </span> : null}
+                        <span>{ing.name}</span>
+                      </>
+                    )}
                   </label>
-                  {checked[i] ? null : (
+                  {swap ? (
                     <button
                       type="button"
-                      onClick={() => setSwapFor({ ...ing, measure })}
+                      onClick={() =>
+                        setSwaps((prev) => {
+                          const next = { ...prev };
+                          delete next[i];
+                          return next;
+                        })
+                      }
+                      className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold text-muted hover:border-ink hover:text-ink"
+                      aria-label={`Undo the swap for ${ing.name}`}
+                      data-print="hide"
+                    >
+                      Undo swap
+                    </button>
+                  ) : checked[i] ? null : (
+                    <button
+                      type="button"
+                      onClick={() => setSwapFor({ index: i, ingredient: { ...ing, measure } })}
                       className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold text-brand hover:border-brand"
                       aria-label={`Don't have ${ing.name}?`}
                       data-print="hide"
@@ -393,10 +452,27 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
       ) : null}
 
       <div className="mt-14">
-        <KitchenHelper recipe={ref} title={recipe.title} />
+        <KitchenHelper recipe={ref} title={recipe.title} cooking={cooking} />
       </div>
 
-      <SwapDialog recipe={ref} ingredient={swapFor} onClose={() => setSwapFor(null)} />
+      <SwapDialog
+        recipe={ref}
+        ingredient={swapFor?.ingredient ?? null}
+        cooking={cooking}
+        onClose={() => setSwapFor(null)}
+        onUse={(choice) => {
+          if (!swapFor) return;
+          const index = swapFor.index;
+          setSwaps((prev) => ({ ...prev, [index]: { ...choice, scale } }));
+          // A fresh swap should count as "have it" even if the box was unticked before.
+          setOverrides((prev) => {
+            const next = { ...prev };
+            delete next[index];
+            return next;
+          });
+          setSwapFor(null);
+        }}
+      />
     </article>
   );
 }

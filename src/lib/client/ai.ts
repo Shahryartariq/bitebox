@@ -1,6 +1,6 @@
 "use client";
 
-import type { GeneratedRecipe, RecipeRef, SubstituteResult } from "../ai/schemas";
+import type { CookingInput, GeneratedRecipe, RecipeRef, SubstituteResult } from "../ai/schemas";
 import type { Ingredient } from "../types";
 
 export class AiError extends Error {
@@ -34,13 +34,14 @@ export async function askKitchenHelper(
   messages: ChatMessage[],
   onText: (text: string) => void,
   signal: AbortSignal,
+  cooking?: CookingInput,
 ): Promise<string> {
   let res: Response;
   try {
     res = await fetch("/api/ai/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ recipe, messages }),
+      body: JSON.stringify({ recipe, messages, cooking }),
       signal,
     });
   } catch (error) {
@@ -67,6 +68,7 @@ export async function fetchSubstitutes(
   recipe: RecipeRef,
   ingredient: Ingredient,
   signal?: AbortSignal,
+  cooking?: CookingInput,
 ): Promise<SubstituteResult> {
   const res = await fetch("/api/ai/substitute", {
     method: "POST",
@@ -74,6 +76,7 @@ export async function fetchSubstitutes(
     body: JSON.stringify({
       recipe,
       ingredient: { measure: ingredient.measure.slice(0, 60), name: ingredient.name.slice(0, 100) },
+      cooking,
     }),
     signal,
   }).catch((error: Error) => {

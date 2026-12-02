@@ -319,12 +319,74 @@ export function ingredientWords(name: string): string[] {
     .map(singular);
 }
 
+/**
+ * Words that turn an ingredient into a different product: having chicken doesn't mean having
+ * chicken stock, and having garlic doesn't mean having garlic powder.
+ */
+const PRODUCT_WORDS = new Set([
+  "stock",
+  "broth",
+  "bouillon",
+  "vinegar",
+  "wine",
+  "sauce",
+  "ketchup",
+  "extract",
+  "essence",
+  "liqueur",
+  "powder",
+  "granule",
+  "seasoning",
+  "noodle",
+  "flour",
+  "starch",
+  "syrup",
+  "oil",
+  "puree",
+  "jam",
+]);
+
 /** Does a pantry item ("chicken") cover a recipe ingredient ("chicken breasts")? */
 export function pantryCovers(pantryItem: string, ingredientName: string): boolean {
   const want = ingredientWords(pantryItem).filter((w) => !DESCRIPTORS.has(w));
   if (!want.length) return false;
-  const have = new Set(ingredientWords(ingredientName));
-  return want.every((w) => have.has(w));
+  const words = ingredientWords(ingredientName);
+  const have = new Set(words);
+  if (!want.every((w) => have.has(w))) return false;
+  const wanted = new Set(want);
+  return !words.some((w) => PRODUCT_WORDS.has(w) && !wanted.has(w));
+}
+
+const BASIC_WORDS = new Set([
+  "salt",
+  "pepper",
+  "black",
+  "sea",
+  "kosher",
+  "table",
+  "water",
+  "ice",
+  "oil",
+  "olive",
+  "vegetable",
+  "cooking",
+  "sunflower",
+  "canola",
+  "rapeseed",
+  "neutral",
+  "and",
+  "to",
+  "taste",
+]);
+
+/** Salt, pepper, cooking oil and water: most kitchens have them, so they're never "still to buy". */
+export function isBasicIngredient(name: string): boolean {
+  const words = ingredientWords(name).filter((w) => !DESCRIPTORS.has(w));
+  return (
+    words.length > 0 &&
+    words.every((w) => BASIC_WORDS.has(w)) &&
+    words.some((w) => w === "salt" || w === "pepper" || w === "water" || w === "ice" || w === "oil")
+  );
 }
 
 /** Ingredients nobody needs to shop for. */
