@@ -60,6 +60,16 @@ describe("ingredientsForSteps", () => {
   });
 });
 
+it("matches words written apart in the step", () => {
+  const ingredients: Ingredient[] = [
+    { measure: "1 tbsp", name: "cornstarch" },
+    { measure: "1/2 cup", name: "water" },
+  ];
+  expect(namesPerStep(["Stir together the corn starch and 2 tablespoons of water."], ingredients)).toEqual([
+    ["cornstarch", "water"],
+  ]);
+});
+
 describe("findTimers", () => {
   it("reads ranges and single times", () => {
     expect(findTimers(karahi.steps[0]!)).toEqual([{ label: "6–8 minutes", seconds: 360 }]);

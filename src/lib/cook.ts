@@ -117,7 +117,9 @@ export function ingredientsForSteps(steps: string[], ingredients: Ingredient[]):
   const options = ingredients.map((ing) => alternatives(ing.name));
   const used = new Set<number>();
   return steps.map((step) => {
-    const words = new Set(ingredientWords(step));
+    const list = ingredientWords(step);
+    // "corn starch" in a step should find "cornstarch" in the list.
+    const words = new Set([...list, ...list.slice(1).map((w, i) => `${list[i]}${w}`)]);
     const matches: Match[] = [];
     options.forEach((alts, index) => {
       let best: Match | null = null;
