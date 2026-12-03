@@ -61,9 +61,13 @@ export function shoppingName(name: string): string {
   return (name.split(",")[0] ?? name).trim();
 }
 
-/** One line for the list: "4 medium tomatoes". */
+const PREP =
+  /\b(?:(?:very\s+)?(?:finely|roughly|thinly|coarsely|freshly)\s+)?(?:chopped|sliced|diced|minced|grated|crushed|shredded|peeled|cubed|beaten|melted|softened|halved)\b/gi;
+
+/** One line for the list: "4 medium tomatoes". TheMealDB puts prep in the amount ("8 cloves chopped"), so that goes. */
 export function shoppingText(measure: string, name: string): string {
-  return [measure.trim(), shoppingName(name)].filter(Boolean).join(" ");
+  const amount = measure.replace(PREP, " ").replace(/\s+/g, " ").trim();
+  return [amount, shoppingName(name).toLowerCase()].filter(Boolean).join(" ");
 }
 
 export interface ShareableItem {

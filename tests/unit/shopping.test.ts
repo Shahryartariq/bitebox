@@ -48,6 +48,10 @@ describe("shopping text", () => {
     expect(shoppingName("tomatoes, chopped")).toBe("tomatoes");
     expect(shoppingText("4 medium", "tomatoes, chopped")).toBe("4 medium tomatoes");
     expect(shoppingText("", "salt")).toBe("salt");
+    // TheMealDB style: prep in the amount, names in Title Case.
+    expect(shoppingText("8 cloves chopped", "Garlic")).toBe("8 cloves garlic");
+    expect(shoppingText("5 thinly sliced", "Onion")).toBe("5 onion");
+    expect(shoppingText("1 tbsp finely chopped", "Green Chilli")).toBe("1 tbsp green chilli");
   });
 
   it("writes a list that reads well in WhatsApp", () => {
