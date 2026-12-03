@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { responsiveImage } from "@/lib/images";
+import { formatMinutes } from "@/lib/text";
 import type { RecipeSummary } from "@/lib/types";
 
 export function RecipeCard({
@@ -7,15 +8,18 @@ export function RecipeCard({
   have,
   missing,
   priority = false,
+  className = "",
 }: {
   recipe: RecipeSummary;
   have?: string[];
   missing?: string[];
   priority?: boolean;
+  className?: string;
 }) {
   const image = responsiveImage(recipe.image, "card");
+  const needed = have && missing ? have.length + missing.length : 0;
   return (
-    <li className="group relative flex flex-col">
+    <li className={`group relative flex flex-col ${className}`}>
       <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-surface-3">
         {image ? (
           <img
@@ -32,27 +36,33 @@ export function RecipeCard({
           />
         ) : null}
       </div>
-      <h3 className="mt-3 text-lg leading-snug">
+      <h3 className="mt-2.5 text-base leading-snug sm:mt-3 sm:text-lg">
         <Link href={`/recipe/${recipe.slug}`} className="after:absolute after:inset-0 group-hover:text-brand">
           {recipe.title}
         </Link>
       </h3>
-      <p className="mt-1 flex flex-wrap gap-x-3 text-sm text-muted">
+      <p className="mt-0.5 flex flex-wrap gap-x-2.5 text-[0.8rem] text-muted sm:mt-1 sm:gap-x-3 sm:text-sm">
+        {recipe.minutes ? <span className="font-semibold text-ink">{formatMinutes(recipe.minutes)}</span> : null}
         {recipe.cuisine ? <span>{recipe.cuisine}</span> : null}
         {recipe.category ? <span>{recipe.category}</span> : null}
       </p>
       {have && missing ? (
-        <p className="mt-2 text-sm">
-          <span className="font-semibold text-basil">
-            You have {have.length} {have.length === 1 ? "ingredient" : "ingredients"}
+        <p className="mt-1.5 text-[0.85rem] leading-snug sm:text-sm">
+          <span className="font-bold text-basil">
+            You have {have.length} of {needed}
           </span>
           {missing.length ? (
-            <span className="text-muted">
-              . Still need: {missing.slice(0, 3).join(", ").toLowerCase()}
+            <span className="block text-muted">
+              Need:{" "}
+              {missing
+                .slice(0, 3)
+                .map((name) => (name.split(",")[0] ?? name).trim())
+                .join(", ")
+                .toLowerCase()}
               {missing.length > 3 ? ` and ${missing.length - 3} more` : ""}
             </span>
           ) : (
-            <span className="text-muted">. Nothing else to buy.</span>
+            <span className="block text-muted">Nothing else to buy.</span>
           )}
         </p>
       ) : null}
@@ -60,6 +70,7 @@ export function RecipeCard({
   );
 }
 
+/** Two cards across on phones, three or four on wider screens. */
 export function RecipeGrid({
   children,
   label,
@@ -72,9 +83,24 @@ export function RecipeGrid({
   return (
     <ul
       aria-label={label}
-      className={`grid grid-cols-1 gap-x-6 gap-y-9 sm:grid-cols-2 ${columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
+      className={`grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-6 sm:gap-y-9 ${columns === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
     >
       {children}
     </ul>
   );
 }
+
+/** A row you swipe through on phones; a normal grid from tablets up. */
+export function RecipeRow({ children, label }: { children: React.ReactNode; label: string }) {
+  return (
+    <ul
+      aria-label={label}
+      className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:snap-none sm:grid-cols-2 sm:gap-x-6 sm:gap-y-9 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&::-webkit-scrollbar]:hidden"
+    >
+      {children}
+    </ul>
+  );
+}
+
+/** Class for a card inside a RecipeRow. */
+export const ROW_ITEM = "w-[42%] shrink-0 snap-start sm:w-auto";

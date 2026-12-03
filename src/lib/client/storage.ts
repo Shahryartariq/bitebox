@@ -194,6 +194,87 @@ export function useShoppingList() {
   return { items, add, toggle, remove, removeRecipe, clearDone, clear };
 }
 
+export const RECENT_KEY = "bitebox:recent";
+export const NOTES_KEY = "bitebox:notes";
+export const COOKED_KEY = "bitebox:cooked";
+
+export interface RecentRecipe {
+  key: string;
+  title: string;
+  image?: string;
+  href: string;
+  viewedAt: number;
+}
+
+const EMPTY_RECENT: RecentRecipe[] = [];
+const RECENT_MAX = 12;
+
+/** Remember that a recipe was opened (newest first). Called from an effect, not during render. */
+export function recordView(item: Omit<RecentRecipe, "viewedAt">) {
+  const current = read<RecentRecipe[]>(RECENT_KEY, []);
+  const list = Array.isArray(current) ? current : [];
+  if (list[0]?.key === item.key) return;
+  write(
+    RECENT_KEY,
+    [{ ...item, viewedAt: Date.now() }, ...list.filter((r) => r.key !== item.key)].slice(0, RECENT_MAX),
+  );
+}
+
+export function useRecent() {
+  const [stored, setRecent] = useStored<RecentRecipe[]>(RECENT_KEY, EMPTY_RECENT);
+  const recent = Array.isArray(stored) ? stored : EMPTY_RECENT;
+  const clear = useCallback(() => setRecent([]), [setRecent]);
+  return { recent, clear };
+}
+
+type Notes = Record<string, { text: string; updatedAt: number }>;
+const EMPTY_NOTES: Notes = {};
+const NOTE_MAX = 1000;
+
+export function useNotes() {
+  const [stored, setNotes] = useStored<Notes>(NOTES_KEY, EMPTY_NOTES);
+  const notes = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : EMPTY_NOTES;
+  const setNote = useCallback(
+    (key: string, text: string) => {
+      const current = { ...read<Notes>(NOTES_KEY, {}) };
+      const clean = text.slice(0, NOTE_MAX);
+      if (clean.trim()) current[key] = { text: clean, updatedAt: Date.now() };
+      else delete current[key];
+      setNotes(current);
+    },
+    [setNotes],
+  );
+  return { notes, setNote };
+}
+
+type Cooked = Record<string, { count: number; last: number }>;
+const EMPTY_COOKED: Cooked = {};
+
+export function useCooked() {
+  const [stored, setCooked] = useStored<Cooked>(COOKED_KEY, EMPTY_COOKED);
+  const cooked = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : EMPTY_COOKED;
+  const markCooked = useCallback(
+    (key: string) => {
+      const current = { ...read<Cooked>(COOKED_KEY, {}) };
+      current[key] = { count: (current[key]?.count ?? 0) + 1, last: Date.now() };
+      setCooked(current);
+    },
+    [setCooked],
+  );
+  const undo = useCallback(
+    (key: string) => {
+      const current = { ...read<Cooked>(COOKED_KEY, {}) };
+      const entry = current[key];
+      if (!entry) return;
+      if (entry.count <= 1) delete current[key];
+      else current[key] = { ...entry, count: entry.count - 1 };
+      setCooked(current);
+    },
+    [setCooked],
+  );
+  return { cooked, markCooked, undo };
+}
+
 export function recipeKey(recipe: Recipe): string {
   if (recipe.source.kind === "mealdb") return `mealdb:${recipe.source.id}`;
   if (recipe.source.kind === "bitebox") return `bitebox:${recipe.source.id}`;

@@ -81,6 +81,10 @@ export function CookMode({
   perStep,
   onAskAi,
   onOpen,
+  note,
+  onNoteChange,
+  madeCount,
+  onMade,
 }: {
   open: boolean;
   onClose: () => void;
@@ -93,6 +97,12 @@ export function CookMode({
   onAskAi: () => void;
   /** Reopen cook mode from the timer bar shown on the recipe page. */
   onOpen: () => void;
+  /** The cook's own note on this recipe. */
+  note: string;
+  onNoteChange: (text: string) => void;
+  /** How many times this browser marked the recipe as made. */
+  madeCount: number;
+  onMade: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   /** 0 is "Get ready", 1…n are the steps, n + 1 is the end. */
@@ -102,6 +112,7 @@ export function CookMode({
   const [now, setNow] = useState(() => Date.now());
   const [awake, setAwake] = useState(false);
   const [announce, setAnnounce] = useState("");
+  const [marked, setMarked] = useState(false);
   const audioRef = useRef<AudioContext | null>(null);
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const lastPage = steps.length + 1;
@@ -175,6 +186,7 @@ export function CookMode({
     (next: number) => {
       const target = Math.max(0, Math.min(lastPage, next));
       setPage(target);
+      setMarked(false);
       setAnnounce(
         target === 0 ? "Get ready" : target === lastPage ? "All steps done" : `Step ${target} of ${steps.length}`,
       );
@@ -293,7 +305,8 @@ export function CookMode({
               tabIndex={0}
               className="flex-1 overflow-y-auto px-5 py-6 sm:px-8"
               onPointerDown={(e) => {
-                if (e.pointerType !== "mouse") swipeRef.current = { x: e.clientX, y: e.clientY };
+                if (e.pointerType === "mouse" || (e.target as HTMLElement).closest("input, textarea, button")) return;
+                swipeRef.current = { x: e.clientX, y: e.clientY };
               }}
               onPointerUp={(e) => {
                 const start = swipeRef.current;
@@ -312,6 +325,11 @@ export function CookMode({
                   <p className="mt-2 text-muted">
                     {steps.length} steps. Swipe or use the buttons to move between them.
                   </p>
+                  {note ? (
+                    <p className="mt-5 rounded-2xl bg-brand-soft p-4 text-lg">
+                      <strong>Your note:</strong> {note}
+                    </p>
+                  ) : null}
                   <ul className="mt-6 divide-y divide-line text-xl">
                     {items.map((text, i) => (
                       <li key={i} className="py-3">
@@ -359,13 +377,46 @@ export function CookMode({
                   ) : null}
                 </section>
               ) : (
-                <section aria-labelledby="done-title" className="grid min-h-full place-content-center text-center">
+                <section
+                  aria-labelledby="done-title"
+                  className="mx-auto grid min-h-full max-w-xl content-center text-center"
+                >
                   <h3 id="done-title" className="text-4xl">
                     That&apos;s it. Enjoy your {title}!
                   </h3>
-                  <p className="mt-3 text-muted">Questions about serving or leftovers? Ask AI.</p>
+                  <div className="mt-6" aria-live="polite">
+                    {marked ? (
+                      <p className="font-semibold text-basil">
+                        Saved. You&apos;ve made this {madeCount === 1 ? "once" : `${madeCount} times`}.
+                      </p>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onMade();
+                          setMarked(true);
+                        }}
+                        className="btn btn-primary"
+                      >
+                        I made it
+                      </button>
+                    )}
+                  </div>
+                  <label htmlFor="cook-note" className="mt-8 block text-left font-bold">
+                    Anything to remember next time?
+                  </label>
+                  <textarea
+                    id="cook-note"
+                    value={note}
+                    onChange={(e) => onNoteChange(e.target.value)}
+                    rows={3}
+                    maxLength={1000}
+                    placeholder="e.g. Less chilli. Needed 10 more minutes."
+                    className="field mt-2 min-h-24 resize-y text-left"
+                  />
+                  <p className="mt-2 text-left text-sm text-muted">Saved as you type. It shows on the recipe page.</p>
                   <div className="mt-8 flex flex-wrap justify-center gap-3">
-                    <button type="button" onClick={onClose} className="btn btn-primary">
+                    <button type="button" onClick={onClose} className="btn btn-quiet">
                       Back to the recipe
                     </button>
                     <button type="button" onClick={() => go(1)} className="btn btn-quiet">

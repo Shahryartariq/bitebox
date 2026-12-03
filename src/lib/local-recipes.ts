@@ -16,11 +16,9 @@ export function unsplashCredit(username: string) {
   };
 }
 
-export function formatMinutes(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return [h ? `${h} hr` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
-}
+import { formatMinutes } from "./text";
+
+export { formatMinutes };
 
 export function isoDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -48,6 +46,7 @@ export function toRawMeal(r: LocalRecipe): RawMeal {
     strInstructions: r.steps.join("\r\n"),
     strMealThumb: unsplashUrl(r.photo.id),
     strTags: r.tags.join(","),
+    bbMinutes: r.minutes,
   };
   r.ingredients.slice(0, 20).forEach((ing, n) => {
     raw[`strIngredient${n + 1}`] = ing.name;

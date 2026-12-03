@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useSaved } from "@/lib/client/storage";
+import { useCooked, useNotes, useSaved } from "@/lib/client/storage";
 import { useHydrated } from "@/lib/client/use-hydrated";
 import { responsiveImage } from "@/lib/images";
 
 export function SavedList() {
   const { saved, remove } = useSaved();
+  const { notes } = useNotes();
+  const { cooked } = useCooked();
   const mounted = useHydrated();
 
   if (!mounted) return <div className="mt-10 h-40" aria-hidden="true" />;
@@ -55,7 +57,16 @@ export function SavedList() {
                   {item.title}
                 </Link>
               </h2>
-              {kind ? <p className="text-sm text-muted">{kind}</p> : null}
+              {kind || cooked[item.key] ? (
+                <p className="text-sm text-muted">
+                  {[kind, cooked[item.key] ? `Made ${cooked[item.key]!.count}×` : ""].filter(Boolean).join(" · ")}
+                </p>
+              ) : null}
+              {notes[item.key] ? (
+                <p className="mt-1 line-clamp-2 text-sm">
+                  <span className="sr-only">Your note: </span>“{notes[item.key]!.text}”
+                </p>
+              ) : null}
               <button
                 type="button"
                 onClick={() => remove(item.key)}

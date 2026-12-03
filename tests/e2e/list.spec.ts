@@ -81,5 +81,7 @@ test("the phone tab bar reaches the main places", async ({ page, isMobile }) => 
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await tabs.getByRole("link", { name: "Saved, 1 recipe" }).click();
   await expect(page).toHaveURL(/\/saved$/);
-  await expect(page.getByRole("link", { name: "Spaghetti Bolognese" })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Saved recipes" }).getByRole("link", { name: "Spaghetti Bolognese" }),
+  ).toBeVisible();
 });

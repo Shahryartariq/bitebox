@@ -16,6 +16,8 @@ export interface RawMeal {
   strTags?: string | null;
   strYoutube?: string | null;
   strSource?: string | null;
+  /** Bitebox's own recipes only: total minutes. */
+  bbMinutes?: number;
   [key: `strIngredient${number}`]: string | null | undefined;
   [key: `strMeasure${number}`]: string | null | undefined;
 }
@@ -73,6 +75,7 @@ export function toSummary(meal: RawMeal): RecipeSummary {
     image: clean(meal.strMealThumb),
     cuisine: mealCuisine(meal),
     category: clean(meal.strCategory) || undefined,
+    ...(meal.bbMinutes ? { minutes: meal.bbMinutes } : {}),
   };
 }
 

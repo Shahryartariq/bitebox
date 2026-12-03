@@ -69,6 +69,54 @@ const SEARCH_SYNONYMS: Record<string, string> = {
   chole: "chickpea",
   chawal: "rice",
   murgh: "chicken",
+  // Roman Urdu names for ingredients, so "aloo" finds potato recipes and the other way round.
+  aloo: "potato",
+  alu: "potato",
+  pyaz: "onion",
+  piyaz: "onion",
+  pyaaz: "onion",
+  tamatar: "tomato",
+  adrak: "ginger",
+  lehsan: "garlic",
+  lehsun: "garlic",
+  lahsan: "garlic",
+  dhaniya: "coriander",
+  dhania: "coriander",
+  haldi: "turmeric",
+  mirch: "chilli",
+  mirchi: "chilli",
+  chili: "chilli",
+  chile: "chilli",
+  chillies: "chilli",
+  chilies: "chilli",
+  dahi: "yogurt",
+  anda: "egg",
+  anday: "egg",
+  ande: "egg",
+  palak: "spinach",
+  gobi: "cauliflower",
+  gobhi: "cauliflower",
+  matar: "pea",
+  mattar: "pea",
+  gajar: "carrot",
+  bhindi: "okra",
+  machli: "fish",
+  machhli: "fish",
+  jhinga: "prawn",
+  keema: "mince",
+  qeema: "mince",
+  namak: "salt",
+  cheeni: "sugar",
+  doodh: "milk",
+  makhan: "butter",
+  zeera: "cumin",
+  jeera: "cumin",
+  elaichi: "cardamom",
+  darchini: "cinnamon",
+  methi: "fenugreek",
+  saunf: "fennel",
+  imli: "tamarind",
+  sabzi: "vegetable",
 };
 
 export function tokens(input: string): string[] {
@@ -182,4 +230,11 @@ export function titleFromUrl(url: string): string | undefined {
     /* not a URL */
   }
   return undefined;
+}
+
+/** 45 → "45 min", 90 → "1 hr 30 min". */
+export function formatMinutes(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h} hr` : "", m ? `${m} min` : ""].filter(Boolean).join(" ");
 }

@@ -7,10 +7,47 @@ import { RecipeCard, RecipeGrid } from "@/components/recipe-card";
 import { SearchBox } from "@/components/search-box";
 import { getCatalog, getCategories } from "@/lib/mealdb";
 import { matchPantry, parsePantryInput, searchMeals } from "@/lib/search";
-import { looksLikeUrl, toUrl } from "@/lib/text";
-import type { Category } from "@/lib/types";
+import { LOCAL_CUISINE } from "@/lib/local-recipes";
+import { looksLikeUrl, slugify, toUrl } from "@/lib/text";
+import type { Category, RecipeSummary } from "@/lib/types";
 
-type Params = Promise<{ q?: string | string[]; have?: string | string[]; page?: string | string[] }>;
+type Params = Promise<{
+  q?: string | string[];
+  have?: string | string[];
+  page?: string | string[];
+  only?: string | string[];
+}>;
+
+/** A way to narrow results: Pakistani, quick, or one type of dish. */
+interface Filter {
+  value: string;
+  label: string;
+  test: (r: RecipeSummary) => boolean;
+}
+
+const FIXED_FILTERS: Filter[] = [
+  { value: "pakistani", label: "Pakistani", test: (r) => r.cuisine === LOCAL_CUISINE },
+  { value: "quick", label: "Under 30 min", test: (r) => Boolean(r.minutes && r.minutes <= 30) },
+];
+
+/** Filters worth offering for these results: ones that keep some but not all of them. */
+function filtersFor(results: RecipeSummary[], active: string): Array<Filter & { count: number }> {
+  const byType = new Map<string, Filter>();
+  for (const r of results) {
+    if (!r.category) continue;
+    const value = slugify(r.category);
+    if (!byType.has(value)) byType.set(value, { value, label: r.category, test: (x) => x.category === r.category });
+  }
+  return [...FIXED_FILTERS, ...byType.values()]
+    .map((f) => ({ ...f, count: results.filter(f.test).length }))
+    .filter((f) => f.value === active || (f.count > 0 && f.count < results.length))
+    .sort((a, b) => {
+      const fixed = (f: Filter) => FIXED_FILTERS.some((x) => x.value === f.value);
+      if (fixed(a) !== fixed(b)) return fixed(a) ? -1 : 1;
+      return b.count - a.count || a.label.localeCompare(b.label);
+    })
+    .slice(0, 9);
+}
 
 const PER_PAGE = 24;
 
@@ -34,10 +71,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Params 
   };
 }
 
-function pageHref(query: string, items: string[], page: number): string {
+function pageHref(query: string, items: string[], page: number, only = ""): string {
   const params = new URLSearchParams();
   if (items.length) params.set("have", items.join(","));
   else if (query) params.set("q", query);
+  if (only) params.set("only", only);
   if (page > 1) params.set("page", String(page));
   const qs = params.toString();
   return qs ? `/search?${qs}` : "/search";
@@ -48,6 +86,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
   const query = first(params.q).trim();
   const items = parsePantryInput(first(params.have));
   const requestedPage = pageNumber(first(params.page));
+  const only = slugify(first(params.only)).slice(0, 40);
 
   if (query && looksLikeUrl(query)) redirect(`/import?url=${encodeURIComponent(toUrl(query))}`);
 
@@ -62,18 +101,25 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
   }
 
   const searched = Boolean(query || items.length);
-  const pantryHits = items.length ? matchPantry(records, items) : [];
-  const hits = !items.length && query ? searchMeals(records, query) : [];
+  const allPantryHits = items.length ? matchPantry(records, items) : [];
+  const allHits = !items.length && query ? searchMeals(records, query) : [];
   const browse = searched ? [] : records.map((r) => r.summary).sort((a, b) => a.title.localeCompare(b.title, "en"));
-  const total = items.length ? pantryHits.length : query ? hits.length : browse.length;
-  const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+  const total = items.length ? allPantryHits.length : query ? allHits.length : browse.length;
+
+  const results = items.length ? allPantryHits.map((h) => h.recipe) : allHits.map((h) => h.recipe);
+  const filters = searched ? filtersFor(results, only) : [];
+  const filter = filters.find((f) => f.value === only);
+  const pantryHits = filter ? allPantryHits.filter((h) => filter.test(h.recipe)) : allPantryHits;
+  const hits = filter ? allHits.filter((h) => filter.test(h.recipe)) : allHits;
+  const shown = searched ? (items.length ? pantryHits.length : hits.length) : total;
+  const pages = Math.max(1, Math.ceil(shown / PER_PAGE));
   const page = Math.min(requestedPage, pages);
   const from = (page - 1) * PER_PAGE;
-  const to = Math.min(total, from + PER_PAGE);
+  const to = Math.min(shown, from + PER_PAGE);
 
   const aiPrompt = items.length ? `something with ${items.join(", ")}` : query;
   const aiHref = `/create?q=${encodeURIComponent(aiPrompt)}${items.length ? `&have=${encodeURIComponent(items.join(","))}` : ""}`;
-  const href = (n: number) => pageHref(query, items, n);
+  const href = (n: number) => pageHref(query, items, n, filter?.value);
 
   let heading: string;
   if (failed) heading = "Recipes couldn't load";
@@ -97,9 +143,32 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
       <h1 className="mt-10 text-3xl sm:text-4xl" aria-live="polite">
         {heading}
       </h1>
-      {total > PER_PAGE ? (
-        <p className="mt-2 text-muted">
-          Showing {from + 1}–{to} of {total}
+      {filters.length ? (
+        <nav aria-label="Filter results" className="mt-5">
+          <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+            {[{ value: "", label: "All", count: total }, ...filters].map((f) => {
+              const active = (filter?.value ?? "") === f.value;
+              return (
+                <li key={f.value || "all"} className="shrink-0">
+                  <Link
+                    href={pageHref(query, items, 1, f.value)}
+                    aria-current={active ? "page" : undefined}
+                    className="block rounded-full border border-line px-4 py-2 text-sm font-semibold hover:border-ink aria-[current=page]:border-ink aria-[current=page]:bg-ink aria-[current=page]:text-bg"
+                  >
+                    {f.label} <span className="opacity-70">{f.count}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      ) : null}
+
+      {shown > PER_PAGE || filter ? (
+        <p className="mt-3 text-muted">
+          {filter ? `${shown} ${filter.label === "Under 30 min" ? "quick" : filter.label}` : "Showing"}
+          {filter ? (shown === 1 ? " recipe" : " recipes") : ` ${from + 1}–${to} of ${shown}`}
+          {filter && shown > PER_PAGE ? `, showing ${from + 1}–${to}` : ""}
           {searched ? ", best matches first" : ", A to Z"}.
         </p>
       ) : null}

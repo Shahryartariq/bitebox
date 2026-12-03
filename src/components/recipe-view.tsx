@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Scale } from "@/lib/ai/quick-asks";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
-import { recipeKey, usePantry, useSaved, useShoppingList } from "@/lib/client/storage";
+import { recipeKey, recordView, useCooked, useNotes, usePantry, useSaved, useShoppingList } from "@/lib/client/storage";
 import { ingredientsForSteps } from "@/lib/cook";
 import { responsiveImage } from "@/lib/images";
 import { isBasicIngredient, isFreeIngredient, pantryCovers, scaleMeasure } from "@/lib/ingredients";
@@ -139,6 +139,8 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const { isSaved, toggle } = useSaved();
   const { pantry } = usePantry();
   const list = useShoppingList();
+  const { notes, setNote } = useNotes();
+  const { cooked, markCooked, undo: undoCooked } = useCooked();
   const [listNote, setListNote] = useState("");
   const [scale, setScale] = useState<Scale>(1);
   // Only what the cook ticked or unticked; the pantry list fills in the rest.
@@ -166,6 +168,14 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const image = responsiveImage(recipe.image, "hero");
   const perStep = useMemo(() => ingredientsForSteps(recipe.steps, recipe.ingredients), [recipe]);
   const href = hrefFor(recipe);
+  const note = notes[key]?.text ?? "";
+  const made = cooked[key];
+
+  // Remember the visit for "Recently viewed". AI recipes only reopen once saved, so they're left out.
+  useEffect(() => {
+    if (recipe.source.kind === "ai") return;
+    recordView({ key, title: recipe.title, image: recipe.image, href });
+  }, [key, recipe.source.kind, recipe.title, recipe.image, href]);
   // What to buy: everything not ticked, except salt, pepper, oil and water.
   const missing = countable.filter(({ ing, i }) => !checked[i] && !isBasicIngredient(ing.name));
   const allOnList =
@@ -331,6 +341,12 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                 </li>
               ))}
             </ul>
+          ) : null}
+          {made ? (
+            <p className="mt-3 text-sm font-semibold text-basil">
+              You&apos;ve made this {made.count === 1 ? "once" : `${made.count} times`}. Last time:{" "}
+              {new Date(made.last).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}.
+            </p>
           ) : null}
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-print="hide">
@@ -617,6 +633,33 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         </div>
       </div>
 
+      <section aria-labelledby="notes-title" className="mt-12 max-w-2xl" data-print={note ? undefined : "hide"}>
+        <h2 id="notes-title" className="text-2xl">
+          Your notes
+        </h2>
+        <p className="mt-1 text-sm text-muted">Only you see these. They&apos;re kept in this browser.</p>
+        <label htmlFor="recipe-note" className="sr-only">
+          Your notes on {recipe.title}
+        </label>
+        <textarea
+          id="recipe-note"
+          value={note}
+          onChange={(e) => setNote(key, e.target.value)}
+          rows={3}
+          maxLength={1000}
+          placeholder="e.g. Less chilli next time. Took 50 minutes."
+          className="field mt-3 min-h-24 resize-y"
+        />
+        {made ? (
+          <p className="mt-2 text-sm text-muted">
+            Marked as made by mistake?{" "}
+            <button type="button" onClick={() => undoCooked(key)} className="font-semibold underline hover:text-ink">
+              Undo
+            </button>
+          </p>
+        ) : null}
+      </section>
+
       {recipe.tags.length ? (
         <ul className="mt-12 flex flex-wrap gap-2" aria-label="Tags">
           {recipe.tags.map((t) => (
@@ -647,6 +690,10 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         items={items}
         perStep={perStep}
         onAskAi={() => setAskOpen(true)}
+        note={note}
+        onNoteChange={(text) => setNote(key, text)}
+        madeCount={made?.count ?? 0}
+        onMade={() => markCooked(key)}
       />
 
       <SwapDialog
