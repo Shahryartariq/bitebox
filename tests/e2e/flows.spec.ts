@@ -10,7 +10,7 @@ test("search by dish and open a recipe", async ({ page }) => {
   await page.getByRole("link", { name: "Teriyaki Chicken Casserole" }).click();
   await expect(page).toHaveURL(/\/recipe\/52772-teriyaki-chicken-casserole$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Teriyaki Chicken Casserole");
-  await expect(page.getByRole("heading", { name: "Method" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ingredients", exact: true })).toBeVisible();
 });
 
 test("short recipe URLs redirect to the full one", async ({ page }) => {

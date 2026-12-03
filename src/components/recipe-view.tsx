@@ -1,17 +1,45 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Scale } from "@/lib/ai/quick-asks";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
 import { recipeKey, usePantry, useSaved } from "@/lib/client/storage";
+import { ingredientsForSteps } from "@/lib/cook";
 import { responsiveImage } from "@/lib/images";
 import { isFreeIngredient, pantryCovers, scaleMeasure } from "@/lib/ingredients";
 import { hostname, slugify } from "@/lib/text";
 import type { Ingredient, Recipe } from "@/lib/types";
 import { AdSlot } from "./ad-slot";
-import { KitchenHelper } from "./kitchen-helper";
+import { CookMode } from "./cook-mode";
+import { AskSheet, KitchenHelper, useKitchenHelper } from "./kitchen-helper";
 import { type ChosenSwap, SwapDialog } from "./swap-dialog";
+
+/**
+ * Cook mode lives in the address (#cook), so the phone's Back button closes it instead of
+ * leaving the recipe.
+ */
+const COOK_HASH = "#cook";
+const HASH_EVENT = "bitebox:hash";
+
+function subscribeHash(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  window.addEventListener("hashchange", callback);
+  window.addEventListener(HASH_EVENT, callback);
+  return () => {
+    window.removeEventListener("popstate", callback);
+    window.removeEventListener("hashchange", callback);
+    window.removeEventListener(HASH_EVENT, callback);
+  };
+}
+
+function useCookHash(): boolean {
+  return useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash === COOK_HASH,
+    () => false,
+  );
+}
 
 const SCALES: Array<{ value: Scale; label: string }> = [
   { value: 0.5, label: "Half" },
@@ -64,7 +92,13 @@ function hrefFor(recipe: Recipe): string {
   return `/create?saved=${encodeURIComponent(recipeKey(recipe))}`;
 }
 
-function Icon({ name }: { name: "clock" | "people" | "globe" | "bowl" }) {
+function Icon({
+  name,
+  className = "size-5 shrink-0",
+}: {
+  name: "clock" | "people" | "globe" | "bowl" | "swap" | "play" | "spark";
+  className?: string;
+}) {
   const paths = {
     clock: <path d="M10 5.5V10l3 2M17.5 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0z" />,
     people: (
@@ -76,11 +110,16 @@ function Icon({ name }: { name: "clock" | "people" | "globe" | "bowl" }) {
     bowl: (
       <path d="M2.5 9.5h15a7.5 7.5 0 0 1-15 0zM6 6.5c0-1.5 1-1.5 1-3M10 6.5c0-1.5 1-1.5 1-3M14 6.5c0-1.5 1-1.5 1-3" />
     ),
+    swap: <path d="M3.5 7h12l-3-3M16.5 13h-12l3 3" />,
+    play: <path d="M6.5 4.5v11l9-5.5z" />,
+    spark: (
+      <path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4-4.4-1.6 4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+    ),
   };
   return (
     <svg
       viewBox="0 0 20 20"
-      className="size-5 shrink-0 text-brand"
+      className={className}
       fill="none"
       stroke="currentColor"
       strokeWidth="1.7"
@@ -104,6 +143,12 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const [swaps, setSwaps] = useState<Record<number, AppliedSwap>>({});
   const [swapFor, setSwapFor] = useState<{ index: number; ingredient: Ingredient } | null>(null);
   const [shareNote, setShareNote] = useState("");
+  /** Phones show ingredients or method; wider screens show both side by side. */
+  const [panel, setPanel] = useState<"ingredients" | "method">("ingredients");
+  const [askOpen, setAskOpen] = useState(false);
+  const cookOpen = useCookHash();
+  const pushedCook = useRef(false);
+  const switchRef = useRef<HTMLDivElement>(null);
 
   const fromPantry = useMemo(
     () => recipe.ingredients.map((ing) => pantry.some((p) => pantryCovers(p, ing.name))),
@@ -116,6 +161,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const saved = isSaved(key);
   const isAi = recipe.source.kind === "ai";
   const image = responsiveImage(recipe.image, "hero");
+  const perStep = useMemo(() => ingredientsForSteps(recipe.steps, recipe.ingredients), [recipe]);
 
   const cooking = useMemo<CookingInput>(
     () => ({
@@ -129,6 +175,46 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     }),
     [scale, swaps, recipe.ingredients],
   );
+  const helper = useKitchenHelper(ref, cooking);
+
+  /** Each ingredient as the cook will use it: scaled, with any swap applied. */
+  const items = useMemo(
+    () =>
+      recipe.ingredients.map((ing, i) => {
+        const swap = swaps[i];
+        if (swap) return `${swapText(swap, scale)} (instead of ${ing.name})`;
+        return [scaleMeasure(ing.measure, scale), ing.name].filter(Boolean).join(" ");
+      }),
+    [recipe.ingredients, swaps, scale],
+  );
+
+  const openCook = useCallback(() => {
+    if (window.location.hash === COOK_HASH) return;
+    window.history.pushState(null, "", COOK_HASH);
+    pushedCook.current = true;
+    window.dispatchEvent(new Event(HASH_EVENT));
+  }, []);
+
+  const closeCook = useCallback(() => {
+    if (window.location.hash !== COOK_HASH) return;
+    if (pushedCook.current) {
+      pushedCook.current = false;
+      window.history.back();
+      return;
+    }
+    // Opened from a #cook link: drop the hash without leaving the page.
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
+    window.dispatchEvent(new Event(HASH_EVENT));
+  }, []);
+
+  function showPanel(next: "ingredients" | "method") {
+    setPanel(next);
+    // Keep the switch at the top so the new list starts on screen.
+    const bar = switchRef.current;
+    if (bar && bar.getBoundingClientRect().top <= 80) {
+      window.scrollTo({ top: window.scrollY + bar.parentElement!.getBoundingClientRect().top - 61 });
+    }
+  }
 
   const facts = [
     recipe.totalTime ? { icon: "clock" as const, label: "Time", value: recipe.totalTime } : null,
@@ -138,7 +224,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   ].filter((f): f is NonNullable<typeof f> => f !== null);
 
   async function share() {
-    const url = window.location.href;
+    const url = window.location.href.replace(COOK_HASH, "");
     try {
       if (navigator.share) {
         await navigator.share({ title: recipe.title, url });
@@ -152,9 +238,16 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     setTimeout(() => setShareNote(""), 2500);
   }
 
+  const startButton = (
+    <button type="button" onClick={openCook} className="btn btn-primary min-h-12 px-6 text-lg">
+      <Icon name="play" className="size-5" />
+      Start cooking
+    </button>
+  );
+
   return (
     <article className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
-      <header className="grid items-center gap-8 md:grid-cols-2">
+      <header className="grid items-center gap-6 md:grid-cols-2 md:gap-8">
         <figure>
           {image ? (
             <img
@@ -204,240 +297,278 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
           ) : null}
           <h1 className="text-4xl sm:text-5xl">{recipe.title}</h1>
           {recipe.summary && recipe.source.kind !== "mealdb" ? (
-            <p className="mt-4 max-w-prose text-lg text-muted">{recipe.summary}</p>
+            <p className="mt-3 max-w-prose text-lg text-muted">{recipe.summary}</p>
           ) : null}
           {recipe.author ? <p className="mt-2 text-sm text-muted">Recipe by {recipe.author}</p> : null}
 
           {facts.length ? (
-            <ul
-              aria-label="Recipe facts"
-              className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-2 lg:grid-cols-4"
-            >
+            <ul aria-label="Recipe facts" className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-semibold">
               {facts.map((f) => (
-                <li key={f.label} className="flex items-start gap-2 rounded-2xl bg-surface-2 p-3">
-                  <Icon name={f.icon} />
-                  <span>
-                    <span className="block text-xs font-semibold text-muted">{f.label}</span>
-                    <span className="block font-bold leading-snug">{f.value}</span>
-                  </span>
+                <li key={f.label} className="flex items-center gap-1.5">
+                  <Icon name={f.icon} className="size-5 shrink-0 text-brand" />
+                  <span className="sr-only">{f.label}: </span>
+                  {f.value}
                 </li>
               ))}
             </ul>
           ) : null}
 
-          <div className="mt-6 flex flex-wrap items-center gap-2" data-print="hide">
-            <button
-              type="button"
-              aria-pressed={saved}
-              onClick={() =>
-                toggle({
-                  key,
-                  title: recipe.title,
-                  image: recipe.image,
-                  href: hrefFor(recipe),
-                  recipe: isAi ? recipe : undefined,
-                })
-              }
-              className={`btn ${saved ? "btn-quiet border-basil text-basil" : "btn-primary"}`}
-            >
-              <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
-                <path
-                  d="M5 2.5h10a1 1 0 0 1 1 1V18l-6-3.6L4 18V3.5a1 1 0 0 1 1-1z"
-                  fill={saved ? "currentColor" : "none"}
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              {saved ? "Saved" : "Save"}
-            </button>
-            <button type="button" onClick={share} className="btn btn-quiet">
-              Share
-            </button>
-            <button type="button" onClick={() => window.print()} className="btn btn-quiet">
-              Print
-            </button>
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-print="hide">
+            {startButton}
+            <div className="grid grid-cols-3 gap-2 sm:flex">
+              <button
+                type="button"
+                aria-pressed={saved}
+                onClick={() =>
+                  toggle({
+                    key,
+                    title: recipe.title,
+                    image: recipe.image,
+                    href: hrefFor(recipe),
+                    recipe: isAi ? recipe : undefined,
+                  })
+                }
+                className={`btn btn-quiet px-4 ${saved ? "border-basil text-basil" : ""}`}
+              >
+                <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
+                  <path
+                    d="M5 2.5h10a1 1 0 0 1 1 1V18l-6-3.6L4 18V3.5a1 1 0 0 1 1-1z"
+                    fill={saved ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {saved ? "Saved" : "Save"}
+              </button>
+              <button type="button" onClick={share} className="btn btn-quiet px-4">
+                Share
+              </button>
+              <button type="button" onClick={() => window.print()} className="btn btn-quiet px-4">
+                Print
+              </button>
+              <button
+                type="button"
+                onClick={() => setAskOpen(true)}
+                className="btn btn-quiet hidden px-4 lg:inline-flex"
+              >
+                <Icon name="spark" className="size-4 text-brand" />
+                Ask AI
+              </button>
+            </div>
             {recipe.video ? (
               <a href={recipe.video} className="btn btn-quiet" rel="noopener">
                 Watch video
               </a>
             ) : null}
-            <span role="status" className="text-sm font-semibold text-basil">
+            <span role="status" className="text-sm font-semibold text-basil empty:hidden">
               {shareNote}
             </span>
           </div>
         </div>
       </header>
 
-      <ol
-        aria-label="How to use this recipe"
-        className="mt-10 grid gap-3 rounded-2xl border border-line p-4 text-[0.95rem] sm:grid-cols-3"
-        data-print="hide"
-      >
-        <li className="flex gap-3">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft font-bold">1</span>
-          <span>
-            <strong>Tick</strong> the ingredients you already have.
-          </span>
-        </li>
-        <li className="flex gap-3">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft font-bold">2</span>
-          <span>
-            Missing one? Tap <strong>Don&apos;t have it?</strong> to see what to use instead.
-          </span>
-        </li>
-        <li className="flex gap-3">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft font-bold">3</span>
-          <span>
-            Want it spicier, creamier or without oil?{" "}
-            <a href="#ask-ai" className="font-bold text-brand underline">
-              Ask AI
-            </a>
-            .
-          </span>
-        </li>
-      </ol>
+      <div className="mt-8 lg:mt-12">
+        <div
+          ref={switchRef}
+          role="group"
+          aria-label="Show"
+          data-print="hide"
+          className="sticky top-[61px] z-20 -mx-4 mb-5 grid grid-cols-[1fr_1fr_auto] gap-1 border-b border-line bg-bg/95 px-4 py-2 backdrop-blur lg:hidden"
+        >
+          {(["ingredients", "method"] as const).map((name) => (
+            <button
+              key={name}
+              type="button"
+              aria-pressed={panel === name}
+              aria-controls={`${name}-panel`}
+              onClick={() => showPanel(name)}
+              className="rounded-full px-3 py-2.5 font-bold text-muted aria-pressed:bg-ink aria-pressed:text-bg"
+            >
+              {name === "ingredients" ? "Ingredients" : "Method"}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => setAskOpen(true)}
+            className="flex items-center gap-1.5 rounded-full px-3 py-2.5 font-bold text-brand"
+          >
+            <Icon name="spark" className="size-4" />
+            Ask AI
+          </button>
+        </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-        <section aria-labelledby="ingredients-title" className="self-start rounded-3xl bg-surface-2 p-5 sm:p-6">
-          <h2 id="ingredients-title" className="section-title">
-            Ingredients
-          </h2>
-          <div className="mt-4 flex flex-wrap items-center gap-2" data-print="hide">
-            <span id="amounts-label" className="text-sm font-semibold text-muted">
-              Amounts:
-            </span>
-            <div role="group" aria-labelledby="amounts-label" className="flex flex-wrap gap-1">
-              {SCALES.map((s) => (
-                <button
-                  key={s.value}
-                  type="button"
-                  aria-pressed={scale === s.value}
-                  onClick={() => setScale(s.value)}
-                  className="rounded-full border border-line bg-surface px-3 py-1 text-sm font-bold text-muted hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg"
-                >
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          {countable.length ? (
-            <p className="mt-3 text-sm font-semibold text-basil" data-print="hide" aria-live="polite">
-              You have {haveCount} of {countable.length}.
-            </p>
-          ) : null}
-
-          <ul className="mt-3 divide-y divide-line">
-            {recipe.ingredients.map((ing, i) => {
-              const id = `ing-${i}`;
-              const measure = scaleMeasure(ing.measure, scale);
-              const swap = swaps[i];
-              return (
-                <li key={`${ing.name}-${i}`} className="flex items-center gap-3 py-3">
-                  <input
-                    id={id}
-                    type="checkbox"
-                    checked={Boolean(checked[i])}
-                    onChange={(e) => setOverrides((prev) => ({ ...prev, [i]: e.target.checked }))}
-                    className="size-5 shrink-0 accent-[var(--basil)]"
-                  />
-                  <label htmlFor={id} className={`flex-1 ${checked[i] && !swap ? "text-muted line-through" : ""}`}>
-                    {swap ? (
-                      <>
-                        <span className="font-bold">{swapText(swap, scale)}</span>{" "}
-                        <span className="text-sm text-muted">
-                          instead of {[measure, ing.name].filter(Boolean).join(" ")}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        {measure ? <span className="font-bold">{measure} </span> : null}
-                        <span>{ing.name}</span>
-                      </>
-                    )}
-                  </label>
-                  {swap ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setSwaps((prev) => {
-                          const next = { ...prev };
-                          delete next[i];
-                          return next;
-                        })
-                      }
-                      className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold text-muted hover:border-ink hover:text-ink"
-                      aria-label={`Undo the swap for ${ing.name}`}
-                      data-print="hide"
-                    >
-                      Undo swap
-                    </button>
-                  ) : checked[i] ? null : (
-                    <button
-                      type="button"
-                      onClick={() => setSwapFor({ index: i, ingredient: { ...ing, measure } })}
-                      className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold text-brand hover:border-brand"
-                      aria-label={`Don't have ${ing.name}?`}
-                      data-print="hide"
-                    >
-                      Don&apos;t have it?
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-          <AdSlot slot={adSlot} className="mt-8" />
-        </section>
-
-        <section aria-labelledby="method-title">
-          <h2 id="method-title" className="section-title">
-            Method
-          </h2>
-          <ol className="mt-5 space-y-6">
-            {recipe.steps.map((step, i) => (
-              <li key={i} className="flex gap-4">
-                <span
-                  className="grid size-9 shrink-0 place-items-center rounded-full bg-brand font-bold text-on-brand"
-                  aria-hidden="true"
-                >
-                  {i + 1}
-                </span>
-                <p className="max-w-prose pt-1">
-                  <span className="sr-only">Step {i + 1}: </span>
-                  {step}
-                </p>
-              </li>
-            ))}
-          </ol>
-          {recipe.tips?.length ? (
-            <div className="mt-8 rounded-2xl bg-brand-soft p-5">
-              <h3 className="text-xl">Tips</h3>
-              <ul className="mt-2 list-disc space-y-1 pl-5">
-                {recipe.tips.map((t) => (
-                  <li key={t}>{t}</li>
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+          <section
+            id="ingredients-panel"
+            data-panel
+            aria-labelledby="ingredients-title"
+            className={`self-start rounded-3xl bg-surface-2 p-5 sm:p-6 ${panel === "ingredients" ? "" : "max-lg:hidden"}`}
+          >
+            <h2 id="ingredients-title" className="section-title">
+              Ingredients
+            </h2>
+            <div className="mt-4 flex flex-wrap items-center gap-2" data-print="hide">
+              <span id="amounts-label" className="text-sm font-semibold text-muted">
+                Amounts:
+              </span>
+              <div role="group" aria-labelledby="amounts-label" className="flex flex-wrap gap-1">
+                {SCALES.map((s) => (
+                  <button
+                    key={s.value}
+                    type="button"
+                    aria-pressed={scale === s.value}
+                    onClick={() => setScale(s.value)}
+                    className="rounded-full border border-line bg-surface px-3 py-1 text-sm font-bold text-muted hover:text-ink aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-bg"
+                  >
+                    {s.label}
+                  </button>
                 ))}
-              </ul>
+              </div>
             </div>
-          ) : null}
-          {recipe.sourceUrl && recipe.source.kind !== "web" ? (
-            <p className="mt-8 text-sm text-muted">
-              Original recipe:{" "}
-              <a href={recipe.sourceUrl} className="underline hover:text-ink" rel="noopener nofollow">
-                {hostname(recipe.sourceUrl)}
-              </a>
-            </p>
-          ) : null}
-          {recipe.source.kind === "web" ? (
-            <p className="mt-8 text-sm text-muted">
-              This recipe belongs to{" "}
-              <a href={recipe.source.url} className="underline hover:text-ink" rel="noopener nofollow">
-                {recipe.source.site}
-              </a>
-              . Bitebox shows it so you can cook from it and ask questions; it isn&apos;t stored or listed here.
-            </p>
-          ) : null}
-        </section>
+            {countable.length ? (
+              <div className="mt-4" data-print="hide">
+                <p className="font-bold text-basil" aria-live="polite">
+                  You have {haveCount} of {countable.length}.
+                </p>
+                <p className="mt-0.5 text-sm text-muted">
+                  Tick what you have. Missing something? Tap{" "}
+                  <Icon name="swap" className="inline size-4 align-[-2px] text-brand" />
+                  <span className="sr-only">the swap button</span> to see what to use instead.
+                </p>
+              </div>
+            ) : null}
+
+            <ul className="mt-3 divide-y divide-line">
+              {recipe.ingredients.map((ing, i) => {
+                const id = `ing-${i}`;
+                const measure = scaleMeasure(ing.measure, scale);
+                const swap = swaps[i];
+                return (
+                  <li key={`${ing.name}-${i}`} className="flex items-center gap-3 py-2.5">
+                    <input
+                      id={id}
+                      type="checkbox"
+                      checked={Boolean(checked[i])}
+                      onChange={(e) => setOverrides((prev) => ({ ...prev, [i]: e.target.checked }))}
+                      className="size-5 shrink-0 accent-[var(--basil)]"
+                    />
+                    <label
+                      htmlFor={id}
+                      className={`flex-1 py-1 ${checked[i] && !swap ? "text-muted line-through" : ""}`}
+                    >
+                      {swap ? (
+                        <>
+                          <span className="font-bold">{swapText(swap, scale)}</span>{" "}
+                          <span className="text-sm text-muted">
+                            instead of {[measure, ing.name].filter(Boolean).join(" ")}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          {measure ? <span className="font-bold">{measure} </span> : null}
+                          <span>{ing.name}</span>
+                        </>
+                      )}
+                    </label>
+                    {swap ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSwaps((prev) => {
+                            const next = { ...prev };
+                            delete next[i];
+                            return next;
+                          })
+                        }
+                        className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold text-muted hover:border-ink hover:text-ink"
+                        aria-label={`Undo the swap for ${ing.name}`}
+                        data-print="hide"
+                      >
+                        Undo swap
+                      </button>
+                    ) : checked[i] ? null : (
+                      <button
+                        type="button"
+                        onClick={() => setSwapFor({ index: i, ingredient: { ...ing, measure } })}
+                        className="grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-brand-soft"
+                        aria-label={`Don't have ${ing.name}?`}
+                        title="Don't have it? See what to use instead"
+                        data-print="hide"
+                      >
+                        <Icon name="swap" />
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+            <AdSlot slot={adSlot} className="mt-8" />
+          </section>
+
+          <section
+            id="method-panel"
+            data-panel
+            aria-labelledby="method-title"
+            className={panel === "method" ? "" : "max-lg:hidden"}
+          >
+            <h2 id="method-title" className="section-title">
+              Method
+            </h2>
+            <ol className="mt-5 space-y-6">
+              {recipe.steps.map((step, i) => (
+                <li key={i} className="flex gap-4">
+                  <span
+                    className="grid size-9 shrink-0 place-items-center rounded-full bg-brand font-bold text-on-brand"
+                    aria-hidden="true"
+                  >
+                    {i + 1}
+                  </span>
+                  <p className="max-w-prose pt-1">
+                    <span className="sr-only">Step {i + 1}: </span>
+                    {step}
+                  </p>
+                </li>
+              ))}
+            </ol>
+            <div
+              className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4"
+              data-print="hide"
+            >
+              <p className="flex-1 basis-48">
+                <strong>Ready?</strong> Cook one step at a time, with timers and the screen kept on.
+              </p>
+              {startButton}
+            </div>
+            {recipe.tips?.length ? (
+              <div className="mt-8 rounded-2xl bg-brand-soft p-5">
+                <h3 className="text-xl">Tips</h3>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {recipe.tips.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {recipe.sourceUrl && recipe.source.kind !== "web" ? (
+              <p className="mt-8 text-sm text-muted">
+                Original recipe:{" "}
+                <a href={recipe.sourceUrl} className="underline hover:text-ink" rel="noopener nofollow">
+                  {hostname(recipe.sourceUrl)}
+                </a>
+              </p>
+            ) : null}
+            {recipe.source.kind === "web" ? (
+              <p className="mt-8 text-sm text-muted">
+                This recipe belongs to{" "}
+                <a href={recipe.source.url} className="underline hover:text-ink" rel="noopener nofollow">
+                  {recipe.source.site}
+                </a>
+                . Bitebox shows it so you can cook from it and ask questions; it isn&apos;t stored or listed here.
+              </p>
+            ) : null}
+          </section>
+        </div>
       </div>
 
       {recipe.tags.length ? (
@@ -456,8 +587,21 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
       ) : null}
 
       <div className="mt-14">
-        <KitchenHelper recipe={ref} title={recipe.title} cooking={cooking} />
+        <KitchenHelper helper={helper} title={recipe.title} />
       </div>
+
+      <AskSheet helper={helper} title={recipe.title} open={askOpen} onClose={() => setAskOpen(false)} />
+
+      <CookMode
+        open={cookOpen}
+        onClose={closeCook}
+        onOpen={openCook}
+        title={recipe.title}
+        steps={recipe.steps}
+        items={items}
+        perStep={perStep}
+        onAskAi={() => setAskOpen(true)}
+      />
 
       <SwapDialog
         recipe={ref}
