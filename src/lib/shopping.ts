@@ -1,0 +1,83 @@
+import { ingredientWords } from "./ingredients";
+
+/** Shop sections, in the order most people walk a shop. */
+export const AISLES = [
+  "Vegetables & fruit",
+  "Meat & fish",
+  "Dairy & eggs",
+  "Rice, flour & grains",
+  "Spices",
+  "Oil, sauces & tins",
+  "Baking & sweet",
+  "Other",
+] as const;
+export type Aisle = (typeof AISLES)[number];
+
+const words = (list: string) => new Set(list.split(" "));
+
+const PRODUCT = words(
+  "paste puree sauce ketchup stock broth bouillon cube tinned canned can tin vinegar oil ghee mayonnaise mustard chutney pickle achar jam syrup",
+);
+const SPICE = words(
+  "salt pepper peppercorn turmeric haldi cumin zeera jeera coriander paprika cinnamon cardamom elaichi clove nutmeg mace saffron fenugreek methi ajwain fennel saunf bay oregano thyme rosemary sage spice masala seasoning curry chaat anise star mustard nigella kalonji sumac",
+);
+const SPICE_FORMS = words("minced seed dried");
+const DAIRY = words("milk cream yogurt curd butter cheese paneer egg buttermilk khoya malai lassi");
+const MEAT = words(
+  "chicken beef mutton lamb goat meat keema mince fish prawn salmon tuna cod haddock bacon sausage pork turkey duck ham chorizo anchovy squid mussel crab lobster",
+);
+const VEG = words(
+  "onion garlic ginger tomato potato carrot chili coriander mint lemon lime spinach palak cabbage cauliflower pepper aubergine courgette pea bean mushroom apple banana avocado cucumber lettuce okra bhindi parsley basil dill spring leek celery broccoli corn sweetcorn pumpkin squash beetroot radish turnip mango orange berry strawberry blueberry raspberry grape pear peach plum cherry date fig pomegranate kale rocket shallot chive scallion fruit vegetable salad herb",
+);
+const GRAIN = words(
+  "rice flour atta maida besan gram pasta spaghetti penne macaroni noodle bread naan roti chapati paratha bun tortilla wrap oat oats lentil dal daal chickpea semolina sooji suji couscous quinoa barley breadcrumb vermicelli",
+);
+const BAKING = words(
+  "sugar honey chocolate cocoa vanilla baking yeast gelatin icing jaggery gur condensed custard sprinkle raisin almond cashew pistachio walnut peanut nut coconut cornstarch cornflour",
+);
+
+/** Which shop section an ingredient is usually in. */
+export function aisleFor(name: string): Aisle {
+  const w = ingredientWords(shoppingName(name));
+  const has = (set: Set<string>) => w.some((x) => set.has(x));
+  if (w.includes("coconut") && w.includes("milk")) return "Oil, sauces & tins";
+  if (w.some((x) => x === "baking" || x === "cocoa" || x === "custard" || x === "icing")) return "Baking & sweet";
+  if (has(PRODUCT) && !w.includes("butter")) return "Oil, sauces & tins";
+  // "red chilli flakes", "garlic powder", "ground ginger": dried, so on the spice shelf. ("Ground beef" is meat.)
+  const ground = /\bground\b/i.test(name) && !has(MEAT);
+  if (w.includes("powder") || w.includes("flake") || ground) return "Spices";
+  if (has(SPICE) && (has(SPICE_FORMS) || !has(VEG) || w.includes("salt") || w.includes("black"))) return "Spices";
+  if (has(DAIRY) && !w.includes("peanut")) return "Dairy & eggs";
+  if (has(MEAT)) return "Meat & fish";
+  if (has(VEG)) return "Vegetables & fruit";
+  if (has(GRAIN)) return "Rice, flour & grains";
+  if (has(BAKING)) return "Baking & sweet";
+  if (has(SPICE)) return "Spices";
+  return "Other";
+}
+
+/** What to buy, without the prep: "tomatoes, chopped" → "tomatoes". */
+export function shoppingName(name: string): string {
+  return (name.split(",")[0] ?? name).trim();
+}
+
+/** One line for the list: "4 medium tomatoes". */
+export function shoppingText(measure: string, name: string): string {
+  return [measure.trim(), shoppingName(name)].filter(Boolean).join(" ");
+}
+
+export interface ShareableItem {
+  text: string;
+  aisle: Aisle;
+}
+
+/** Plain text that reads well in WhatsApp or a notes app. */
+export function listAsText(items: ShareableItem[]): string {
+  const lines = ["Shopping list (Bitebox)"];
+  for (const aisle of AISLES) {
+    const inAisle = items.filter((i) => i.aisle === aisle);
+    if (!inAisle.length) continue;
+    lines.push("", aisle, ...inAisle.map((i) => `• ${i.text}`));
+  }
+  return lines.join("\n");
+}

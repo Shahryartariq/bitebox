@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Scale } from "@/lib/ai/quick-asks";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
-import { recipeKey, usePantry, useSaved } from "@/lib/client/storage";
+import { recipeKey, usePantry, useSaved, useShoppingList } from "@/lib/client/storage";
 import { ingredientsForSteps } from "@/lib/cook";
 import { responsiveImage } from "@/lib/images";
-import { isFreeIngredient, pantryCovers, scaleMeasure } from "@/lib/ingredients";
+import { isBasicIngredient, isFreeIngredient, pantryCovers, scaleMeasure } from "@/lib/ingredients";
+import { shoppingText } from "@/lib/shopping";
 import { hostname, slugify } from "@/lib/text";
 import type { Ingredient, Recipe } from "@/lib/types";
 import { AdSlot } from "./ad-slot";
@@ -137,6 +138,8 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const key = recipeKey(recipe);
   const { isSaved, toggle } = useSaved();
   const { pantry } = usePantry();
+  const list = useShoppingList();
+  const [listNote, setListNote] = useState("");
   const [scale, setScale] = useState<Scale>(1);
   // Only what the cook ticked or unticked; the pantry list fills in the rest.
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
@@ -162,6 +165,23 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const isAi = recipe.source.kind === "ai";
   const image = responsiveImage(recipe.image, "hero");
   const perStep = useMemo(() => ingredientsForSteps(recipe.steps, recipe.ingredients), [recipe]);
+  const href = hrefFor(recipe);
+  // What to buy: everything not ticked, except salt, pepper, oil and water.
+  const missing = countable.filter(({ ing, i }) => !checked[i] && !isBasicIngredient(ing.name));
+  const allOnList =
+    missing.length > 0 &&
+    missing.every(({ ing }) => list.items.some((li) => !li.done && li.recipe?.href === href && li.name === ing.name));
+
+  function addMissing() {
+    const added = list.add(
+      missing.map(({ ing }) => ({
+        text: shoppingText(scaleMeasure(ing.measure, scale), ing.name),
+        name: ing.name,
+        recipe: { title: recipe.title, href },
+      })),
+    );
+    setListNote(`Added ${added} to your shopping list.`);
+  }
 
   const cooking = useMemo<CookingInput>(
     () => ({
@@ -324,7 +344,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                     key,
                     title: recipe.title,
                     image: recipe.image,
-                    href: hrefFor(recipe),
+                    href,
                     recipe: isAi ? recipe : undefined,
                   })
                 }
@@ -435,6 +455,32 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                   Tick what you have. Missing something? Tap{" "}
                   <Icon name="swap" className="inline size-4 align-[-2px] text-brand" />
                   <span className="sr-only">the swap button</span> to see what to use instead.
+                </p>
+                {missing.length ? (
+                  allOnList ? (
+                    <p className="mt-3 text-sm font-semibold">
+                      <span className="text-basil">✓ What you need is on your shopping list.</span>{" "}
+                      <Link href="/list" className="text-brand underline">
+                        View list
+                      </Link>
+                    </p>
+                  ) : (
+                    <button type="button" onClick={addMissing} className="btn btn-quiet btn-sm mt-3">
+                      <svg viewBox="0 0 20 20" className="size-4" aria-hidden="true">
+                        <path
+                          d="M7.5 5.5h9M7.5 10h9M7.5 14.5h9M3.5 5.5h.01M3.5 10h.01M3.5 14.5h.01"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      Add {missing.length} missing to my list
+                    </button>
+                  )
+                ) : null}
+                <p role="status" className="text-sm font-semibold text-basil empty:hidden">
+                  {listNote}
                 </p>
               </div>
             ) : null}

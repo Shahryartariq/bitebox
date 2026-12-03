@@ -14,6 +14,7 @@ const PAGES = [
   "/cuisine/india",
   "/category/chicken",
   "/saved",
+  "/list",
   "/about",
   "/privacy",
   "/import?url=http%3A%2F%2F127.0.0.1%2F",

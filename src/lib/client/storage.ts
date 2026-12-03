@@ -135,6 +135,65 @@ export function usePantry() {
   return { pantry: list, add, remove, clear, replace };
 }
 
+export const LIST_KEY = "bitebox:list";
+
+export interface ListItem {
+  id: string;
+  /** What to buy, e.g. "4 medium tomatoes". */
+  text: string;
+  /** The ingredient's name, for the shop section and for spotting repeats. */
+  name: string;
+  /** The recipe it's for, when it came from one. */
+  recipe?: { title: string; href: string };
+  done: boolean;
+  addedAt: number;
+}
+
+const EMPTY_LIST: ListItem[] = [];
+const LIST_MAX = 300;
+
+export function useShoppingList() {
+  const [stored, setList] = useStored<ListItem[]>(LIST_KEY, EMPTY_LIST);
+  const items = Array.isArray(stored) ? stored : EMPTY_LIST;
+
+  /** Adds items, skipping ones already on the list for the same recipe. Returns how many were added. */
+  const add = useCallback(
+    (next: Array<Pick<ListItem, "text" | "name" | "recipe">>) => {
+      const current = read<ListItem[]>(LIST_KEY, []);
+      const now = Date.now();
+      const fresh = next
+        .map((item) => ({ ...item, text: item.text.trim().slice(0, 120), name: item.name.trim().slice(0, 120) }))
+        .filter((item) => item.text)
+        .filter(
+          (item) =>
+            !current.some(
+              (c) =>
+                !c.done && c.name.toLowerCase() === item.name.toLowerCase() && c.recipe?.href === item.recipe?.href,
+            ),
+        )
+        .map((item, i) => ({ ...item, id: `${now.toString(36)}-${i}`, done: false, addedAt: now }));
+      if (fresh.length) setList([...current, ...fresh].slice(-LIST_MAX));
+      return fresh.length;
+    },
+    [setList],
+  );
+  const toggle = useCallback(
+    (id: string) => setList(read<ListItem[]>(LIST_KEY, []).map((i) => (i.id === id ? { ...i, done: !i.done } : i))),
+    [setList],
+  );
+  const remove = useCallback(
+    (id: string) => setList(read<ListItem[]>(LIST_KEY, []).filter((i) => i.id !== id)),
+    [setList],
+  );
+  const removeRecipe = useCallback(
+    (href: string) => setList(read<ListItem[]>(LIST_KEY, []).filter((i) => i.recipe?.href !== href)),
+    [setList],
+  );
+  const clearDone = useCallback(() => setList(read<ListItem[]>(LIST_KEY, []).filter((i) => !i.done)), [setList]);
+  const clear = useCallback(() => setList([]), [setList]);
+  return { items, add, toggle, remove, removeRecipe, clearDone, clear };
+}
+
 export function recipeKey(recipe: Recipe): string {
   if (recipe.source.kind === "mealdb") return `mealdb:${recipe.source.id}`;
   if (recipe.source.kind === "bitebox") return `bitebox:${recipe.source.id}`;
