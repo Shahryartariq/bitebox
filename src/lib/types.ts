@@ -44,6 +44,8 @@ export interface RecipeSummary {
   image: string;
   cuisine?: string;
   category?: string;
+  /** Total time, when known (Bitebox's own recipes). */
+  minutes?: number;
 }
 
 export interface Cuisine {

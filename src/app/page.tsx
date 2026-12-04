@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { RecipeCard, RecipeGrid } from "@/components/recipe-card";
+import { ROW_ITEM, RecipeCard, RecipeRow } from "@/components/recipe-card";
+import { RecentRow } from "@/components/recent-row";
 import { SearchBox } from "@/components/search-box";
 import { PAKISTANI_RECIPES } from "@/data/pakistani";
 import { LOCAL_CUISINE, unsplashUrl } from "@/lib/local-recipes";
@@ -100,8 +101,8 @@ export default async function HomePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3" aria-hidden="true">
-            <div className="relative row-span-2 overflow-hidden rounded-2xl bg-surface-3">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-2" aria-hidden="true">
+            <div className="relative aspect-square overflow-hidden rounded-2xl bg-surface-3 lg:row-span-2 lg:aspect-auto">
               <img
                 src={COLLAGE[0]!.image.src}
                 srcSet={COLLAGE[0]!.image.srcSet}
@@ -129,38 +130,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section aria-labelledby="how-title" className="mx-auto max-w-6xl px-4 pt-14 sm:px-6">
-        <h2 id="how-title" className="section-title">
-          How Bitebox works
-        </h2>
-        <ol className="mt-6 grid gap-4 md:grid-cols-3">
-          {STEPS.map((step, n) => (
-            <li key={step.title} className="flex gap-4 rounded-2xl border border-line p-5">
-              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
-                <svg
-                  viewBox="0 0 20 20"
-                  className="size-5"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  {step.icon}
-                </svg>
-              </span>
-              <div>
-                <h3 className="text-lg">
-                  <span className="sr-only">Step {n + 1}: </span>
-                  {step.title}
-                </h3>
-                <p className="mt-1 text-[0.95rem] text-muted">{step.text}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <RecentRow className="mx-auto mt-14 max-w-6xl px-4 sm:px-6" />
 
       <section aria-labelledby="pk-title" className="mx-auto mt-16 max-w-6xl px-4 sm:px-6">
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
@@ -174,11 +144,11 @@ export default async function HomePage() {
             See all {pakistani.length} Pakistani recipes
           </Link>
         </div>
-        <RecipeGrid label="Pakistani favourites" columns={4}>
+        <RecipeRow label="Pakistani favourites">
           {pakistani.slice(0, 8).map((recipe) => (
-            <RecipeCard key={recipe.id} recipe={recipe} />
+            <RecipeCard key={recipe.id} recipe={recipe} className={ROW_ITEM} />
           ))}
-        </RecipeGrid>
+        </RecipeRow>
       </section>
 
       {data ? (
@@ -195,18 +165,18 @@ export default async function HomePage() {
                 Browse all recipes
               </Link>
             </div>
-            <RecipeGrid label="Today's picks" columns={4}>
+            <RecipeRow label="Today's picks">
               {data.picks.map((recipe) => (
-                <RecipeCard key={recipe.id} recipe={recipe} />
+                <RecipeCard key={recipe.id} recipe={recipe} className={ROW_ITEM} />
               ))}
-            </RecipeGrid>
+            </RecipeRow>
           </section>
 
           <section aria-labelledby="types-title" className="mx-auto mt-16 max-w-6xl px-4 sm:px-6">
             <h2 id="types-title" className="section-title">
               Browse by type
             </h2>
-            <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            <ul className="mt-6 grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
               {data.categories.map((c) => (
                 <li key={c.slug}>
                   <Link
@@ -220,10 +190,10 @@ export default async function HomePage() {
                         width={160}
                         height={100}
                         loading="lazy"
-                        className="h-14 w-auto object-contain"
+                        className="h-11 w-auto object-contain sm:h-14"
                       />
                     ) : null}
-                    <span className="mt-1 font-bold">{c.name}</span>
+                    <span className="mt-1 text-[0.9rem] font-bold sm:text-base">{c.name}</span>
                     <span className="text-xs text-muted">
                       {c.count} {c.count === 1 ? "recipe" : "recipes"}
                     </span>
@@ -263,6 +233,39 @@ export default async function HomePage() {
           recipe link above or ask AI for a recipe.
         </p>
       )}
+
+      <section aria-labelledby="how-title" className="mx-auto mt-16 max-w-6xl px-4 sm:px-6">
+        <h2 id="how-title" className="section-title">
+          How Bitebox works
+        </h2>
+        <ol className="mt-6 grid gap-4 md:grid-cols-3">
+          {STEPS.map((step, n) => (
+            <li key={step.title} className="flex gap-4 rounded-2xl border border-line p-5">
+              <span className="grid size-11 shrink-0 place-items-center rounded-full bg-brand-soft text-brand">
+                <svg
+                  viewBox="0 0 20 20"
+                  className="size-5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {step.icon}
+                </svg>
+              </span>
+              <div>
+                <h3 className="text-lg">
+                  <span className="sr-only">Step {n + 1}: </span>
+                  {step.title}
+                </h3>
+                <p className="mt-1 text-[0.95rem] text-muted">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
     </>
   );
 }

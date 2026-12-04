@@ -8,6 +8,7 @@ const LINKS = [
   { href: "/cuisine/pakistan", label: "Pakistani" },
   { href: "/cuisines", label: "Cuisines" },
   { href: "/saved", label: "Saved" },
+  { href: "/list", label: "Shopping list" },
 ];
 
 export function SiteHeader() {
@@ -26,17 +27,6 @@ export function SiteHeader() {
             </Link>
           ))}
         </nav>
-
-        <Link
-          href="/search"
-          className="grid size-10 place-items-center rounded-full hover:bg-surface-3 md:hidden"
-          aria-label="Search recipes"
-        >
-          <svg viewBox="0 0 20 20" className="size-5" aria-hidden="true">
-            <circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="M13 13l4.5 4.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-        </Link>
 
         <ThemeToggle />
 

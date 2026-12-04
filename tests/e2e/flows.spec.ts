@@ -10,7 +10,7 @@ test("search by dish and open a recipe", async ({ page }) => {
   await page.getByRole("link", { name: "Teriyaki Chicken Casserole" }).click();
   await expect(page).toHaveURL(/\/recipe\/52772-teriyaki-chicken-casserole$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Teriyaki Chicken Casserole");
-  await expect(page.getByRole("heading", { name: "Method" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Ingredients", exact: true })).toBeVisible();
 });
 
 test("short recipe URLs redirect to the full one", async ({ page }) => {
@@ -31,7 +31,7 @@ test("find recipes from what I have, and remember the list", async ({ page }) =>
   await expect(page).toHaveURL(/have=chicken%2Cgarlic%2Ctomato/);
   const first = page.getByRole("list", { name: "Recipes" }).getByRole("listitem").first();
   await expect(first).toContainText("Chicken Handi");
-  await expect(first).toContainText("You have 3 ingredients");
+  await expect(first).toContainText("You have 3 of");
 
   // The list is kept for next time, and the recipe page ticks what you have.
   await page.goto("/recipe/52795-chicken-handi");
@@ -109,7 +109,9 @@ test("save a recipe and remove it", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Saved" })).toHaveAttribute("aria-pressed", "true");
   await page.goto("/saved");
-  await expect(page.getByRole("link", { name: "Spaghetti Bolognese" })).toBeVisible();
+  await expect(
+    page.getByRole("list", { name: "Saved recipes" }).getByRole("link", { name: "Spaghetti Bolognese" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("heading", { name: "Nothing saved yet" })).toBeVisible();
 });

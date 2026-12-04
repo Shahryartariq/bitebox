@@ -220,3 +220,10 @@
     color: #000 !important;
   }
 }
+
+@media print {
+  /* Phones show one panel at a time; paper gets both. */
+  [data-panel] {
+    display: block !important;
+  }
+}
