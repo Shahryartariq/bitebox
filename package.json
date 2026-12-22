@@ -19,11 +19,11 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
-    "@ai-sdk/google": "^4.0.138",
+    "@ai-sdk/google": "^4.0.146",
     "@fontsource-variable/figtree": "^5.3.1",
     "@neondatabase/serverless": "^1.2.2",
-    "ai": "^7.1.4",
-    "next": "^16.5.1",
+    "ai": "^7.1.15",
+    "next": "^16.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1",
@@ -32,14 +32,14 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^24.19.5",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^10.17.0",
-    "eslint-config-next": "^16.5.1",
-    "prettier": "^3.10.2",
+    "eslint-config-next": "^16.5.3",
+    "prettier": "^3.10.3",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
