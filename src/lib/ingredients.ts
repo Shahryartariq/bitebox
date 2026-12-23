@@ -110,12 +110,18 @@ export function formatNumber(n: number): string {
   return whole ? `${whole}${best[1]}` : best[1];
 }
 
+/** "Juice of 1", "Grated zest of 2", "Zest and juice of ½": the number comes after the words. */
+const ZEST_OR_JUICE =
+  /^\s*(?:(?:finely|freshly)\s+)?(?:grated\s+|squeezed\s+)?(?:zest|juice|rind)(?:\s+and\s+(?:zest|juice))?\s+of\s+/i;
+
 /**
  * Scale the amount in a measure. Only the leading quantity is scaled (and a second
  * weight after a slash, as in "175g/6oz"); package sizes like "1 (400g) tin" keep their size.
  */
 export function scaleMeasure(measure: string, factor: number): string {
   if (factor === 1 || !measure.trim()) return measure;
+  const lead = ZEST_OR_JUICE.exec(measure)?.[0];
+  if (lead) return `${lead}${scaleMeasure(measure.slice(lead.length), factor)}`;
   const parsed = parseQuantity(measure);
   if (!parsed) return measure;
   const low = formatNumber(parsed.low * factor);
@@ -178,6 +184,12 @@ const UNIT_WORDS = [
 ];
 const UNIT = new RegExp(`^\\s*(?:\\([^)]*\\)\\s*)?(?:${UNIT_WORDS.join("|")})(?![a-z])\\.?`, "i");
 
+/** "Chicken 1 kg", "Cooking oil ¼ cup": some sites put the amount after the name. */
+const TRAILING_AMOUNT = new RegExp(
+  `^(\\D+?)[\\s:–-]+(${NUMBER}(?:\\s*(?:-|–|to)\\s*${NUMBER})?\\s*(?:${UNIT_WORDS.join("|")}))$`,
+  "i",
+);
+
 /** Split "2 cups plain flour, sifted" into { measure: "2 cups", name: "plain flour, sifted" }. */
 export function parseIngredientLine(line: string): Ingredient {
   const text = line.replace(/\s+/g, " ").trim();
@@ -186,6 +198,15 @@ export function parseIngredientLine(line: string): Ingredient {
     // Lines like "Pinch of salt" or "Salt and pepper, to taste".
     const lead = /^(a\s+)?(pinch|dash|handful|knob|splash|few)\s+(of\s+)?/i.exec(text);
     if (lead) return { measure: lead[0].replace(/\s+of\s*$/i, "").trim(), name: text.slice(lead[0].length) };
+    // "Juice of 1 lemon" → "Juice of 1" + "lemon", so the amount can be scaled.
+    const zest = ZEST_OR_JUICE.exec(text)?.[0];
+    if (zest) {
+      const inner = parseIngredientLine(text.slice(zest.length));
+      if (inner.measure && inner.name !== inner.measure)
+        return { measure: `${zest}${inner.measure}`, name: inner.name };
+    }
+    const trailing = TRAILING_AMOUNT.exec(text);
+    if (trailing) return { measure: trailing[2]!.trim(), name: trailing[1]!.trim() };
     return { measure: "", name: text };
   }
   let measure = q[0];
@@ -299,6 +320,15 @@ const SYNONYMS: Record<string, string> = {
   imli: "tamarind",
   chawal: "rice",
   chana: "chickpea",
+  mutton: "lamb",
+  gosht: "lamb",
+  keema: "minced beef",
+  qeema: "minced beef",
+  pudina: "mint",
+  podina: "mint",
+  nimbu: "lemon",
+  kaddu: "pumpkin",
+  shaljam: "turnip",
 };
 
 /** Words that describe an ingredient but don't change what it is. */
@@ -347,6 +377,16 @@ const DESCRIPTORS = new Set([
   "salted",
   "of",
 ]);
+
+const STEP_AMOUNT = new RegExp(
+  `${NUMBER}\\s*(?:cups?|tablespoons?|tbsps?|teaspoons?|tsps?|grams?|g|kg|ml|litres?|liters?|l|oz|ounces?|lbs?|pounds?|pints?)(?![a-z])`,
+  "i",
+);
+
+/** Does a step spell out an amount ("add 200ml stock")? Those don't follow Half/Double/Triple. */
+export function mentionsAmount(step: string): boolean {
+  return STEP_AMOUNT.test(step);
+}
 
 export function ingredientWords(name: string): string[] {
   return normalize(name.replace(/\([^)]*\)/g, " "))

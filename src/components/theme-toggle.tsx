@@ -135,5 +135,5 @@ export function ThemeToggle() {
   );
 }
 
-/** Runs before the page paints so there's no flash of the wrong theme. */
-export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('${KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+/** Runs before the page paints so there's no flash of the wrong theme, in the page or the phone's address bar. */
+export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('${KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';var m=document.createElement('meta');m.name='theme-color';m.content=d?'#15110e':'#ffffff';document.head.appendChild(m);}catch(e){}})();`;

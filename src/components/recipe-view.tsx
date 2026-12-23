@@ -1,13 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Scale } from "@/lib/ai/quick-asks";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
-import { recipeKey, recordView, useCooked, useNotes, usePantry, useSaved, useShoppingList } from "@/lib/client/storage";
+import { closeCook, COOK_HASH, openCook, setRecipeOnPage, useCookOpen } from "@/lib/client/cook-hash";
+import {
+  forgetOldSessions,
+  recipeKey,
+  recordView,
+  useCooked,
+  useCookSession,
+  useNotes,
+  usePantry,
+  useSaved,
+  useShoppingList,
+} from "@/lib/client/storage";
 import { ingredientsForSteps } from "@/lib/cook";
 import { responsiveImage } from "@/lib/images";
-import { isBasicIngredient, isFreeIngredient, pantryCovers, scaleMeasure } from "@/lib/ingredients";
+import { isBasicIngredient, isFreeIngredient, mentionsAmount, pantryCovers, scaleMeasure } from "@/lib/ingredients";
 import { shoppingText } from "@/lib/shopping";
 import { hostname, slugify } from "@/lib/text";
 import type { Ingredient, Recipe } from "@/lib/types";
@@ -15,32 +26,6 @@ import { AdSlot } from "./ad-slot";
 import { CookMode } from "./cook-mode";
 import { AskSheet, KitchenHelper, useKitchenHelper } from "./kitchen-helper";
 import { type ChosenSwap, SwapDialog } from "./swap-dialog";
-
-/**
- * Cook mode lives in the address (#cook), so the phone's Back button closes it instead of
- * leaving the recipe.
- */
-const COOK_HASH = "#cook";
-const HASH_EVENT = "bitebox:hash";
-
-function subscribeHash(callback: () => void) {
-  window.addEventListener("popstate", callback);
-  window.addEventListener("hashchange", callback);
-  window.addEventListener(HASH_EVENT, callback);
-  return () => {
-    window.removeEventListener("popstate", callback);
-    window.removeEventListener("hashchange", callback);
-    window.removeEventListener(HASH_EVENT, callback);
-  };
-}
-
-function useCookHash(): boolean {
-  return useSyncExternalStore(
-    subscribeHash,
-    () => window.location.hash === COOK_HASH,
-    () => false,
-  );
-}
 
 const SCALES: Array<{ value: Scale; label: string }> = [
   { value: 0.5, label: "Half" },
@@ -93,6 +78,22 @@ function hrefFor(recipe: Recipe): string {
   return `/create?saved=${encodeURIComponent(recipeKey(recipe))}`;
 }
 
+/** The whole recipe as text. AI recipes only exist in one browser, so a link would open a different one. */
+function recipeAsText(recipe: Recipe, items: string[]): string {
+  return [
+    recipe.title,
+    [recipe.totalTime, recipe.servings].filter(Boolean).join(" · "),
+    "",
+    "Ingredients",
+    ...items.map((i) => `• ${i}`),
+    "",
+    "Method",
+    ...recipe.steps.map((s, i) => `${i + 1}. ${s}`),
+    "",
+    "Written by AI on Bitebox",
+  ].join("\n");
+}
+
 function Icon({
   name,
   className = "size-5 shrink-0",
@@ -142,17 +143,16 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const { notes, setNote } = useNotes();
   const { cooked, markCooked, undo: undoCooked } = useCooked();
   const [listNote, setListNote] = useState("");
-  const [scale, setScale] = useState<Scale>(1);
-  // Only what the cook ticked or unticked; the pantry list fills in the rest.
-  const [overrides, setOverrides] = useState<Record<number, boolean>>({});
-  const [swaps, setSwaps] = useState<Record<number, AppliedSwap>>({});
+  // Amounts, ticks, swaps and the current step are kept for a day, so checking the shopping list
+  // or locking the phone doesn't lose the cook's place.
+  const { session, update, reset } = useCookSession(key);
+  const { scale, ticks: overrides, swaps } = session;
   const [swapFor, setSwapFor] = useState<{ index: number; ingredient: Ingredient } | null>(null);
   const [shareNote, setShareNote] = useState("");
   /** Phones show ingredients or method; wider screens show both side by side. */
   const [panel, setPanel] = useState<"ingredients" | "method">("ingredients");
   const [askOpen, setAskOpen] = useState(false);
-  const cookOpen = useCookHash();
-  const pushedCook = useRef(false);
+  const cookOpen = useCookOpen() && recipe.steps.length > 0;
   const switchRef = useRef<HTMLDivElement>(null);
 
   const fromPantry = useMemo(
@@ -171,26 +171,40 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const note = notes[key]?.text ?? "";
   const made = cooked[key];
 
-  // Remember the visit for "Recently viewed". AI recipes only reopen once saved, so they're left out.
+  // Remember the visit for "Recently viewed".
   useEffect(() => {
-    if (recipe.source.kind === "ai") return;
     recordView({ key, title: recipe.title, image: recipe.image, href });
-  }, [key, recipe.source.kind, recipe.title, recipe.image, href]);
+  }, [key, recipe.title, recipe.image, href]);
+
+  useEffect(forgetOldSessions, []);
+
+  useEffect(() => {
+    setRecipeOnPage(href);
+    return () => setRecipeOnPage(null);
+  }, [href]);
   // What to buy: everything not ticked, except salt, pepper, oil and water.
   const missing = countable.filter(({ ing, i }) => !checked[i] && !isBasicIngredient(ing.name));
-  const allOnList =
-    missing.length > 0 &&
-    missing.every(({ ing }) => list.items.some((li) => !li.done && li.recipe?.href === href && li.name === ing.name));
+  const toBuy = missing.map(({ ing }) => ({
+    text: shoppingText(scaleMeasure(ing.measure, scale), ing.name).slice(0, 120),
+    name: ing.name,
+  }));
+  const onList = list.items.filter((li) => !li.done && li.recipe?.href === href);
+  const notOnList = toBuy.filter((b) => !onList.some((li) => li.name === b.name)).length;
+  const amountsMatch = toBuy.every((b) => onList.some((li) => li.name === b.name && li.text === b.text));
+  const allOnList = toBuy.length > 0 && notOnList === 0;
 
   function addMissing() {
-    const added = list.add(
-      missing.map(({ ing }) => ({
-        text: shoppingText(scaleMeasure(ing.measure, scale), ing.name),
-        name: ing.name,
-        recipe: { title: recipe.title, href },
-      })),
+    const { added, updated } = list.add(toBuy.map((b) => ({ ...b, recipe: { title: recipe.title, href } })));
+    setListNote(
+      added
+        ? `Added ${added} to your shopping list.`
+        : `Updated ${updated} ${updated === 1 ? "amount" : "amounts"} on your shopping list.`,
     );
-    setListNote(`Added ${added} to your shopping list.`);
+  }
+
+  function setScale(next: Scale) {
+    update(() => ({ scale: next }));
+    setListNote("");
   }
 
   const cooking = useMemo<CookingInput>(
@@ -218,24 +232,15 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     [recipe.ingredients, swaps, scale],
   );
 
-  const openCook = useCallback(() => {
-    if (window.location.hash === COOK_HASH) return;
-    window.history.pushState(null, "", COOK_HASH);
-    pushedCook.current = true;
-    window.dispatchEvent(new Event(HASH_EVENT));
-  }, []);
+  const page = Math.min(session.page, recipe.steps.length + 1);
+  const midway = page > 0 && page <= recipe.steps.length;
+  const setPage = useCallback((next: number) => update(() => ({ page: next })), [update]);
 
-  const closeCook = useCallback(() => {
-    if (window.location.hash !== COOK_HASH) return;
-    if (pushedCook.current) {
-      pushedCook.current = false;
-      window.history.back();
-      return;
-    }
-    // Opened from a #cook link: drop the hash without leaving the page.
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-    window.dispatchEvent(new Event(HASH_EVENT));
-  }, []);
+  function startCooking() {
+    // Finished last time: begin again. Stopped halfway: carry on.
+    if (!midway && page > 0) setPage(0);
+    openCook();
+  }
 
   function showPanel(next: "ingredients" | "method") {
     setPanel(next);
@@ -255,25 +260,29 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
 
   async function share() {
     const url = window.location.href.replace(COOK_HASH, "");
+    const text = isAi ? recipeAsText(recipe, items) : "";
     try {
       if (navigator.share) {
-        await navigator.share({ title: recipe.title, url });
+        await navigator.share(isAi ? { title: recipe.title, text } : { title: recipe.title, url });
         return;
       }
-      await navigator.clipboard.writeText(url);
-      setShareNote("Link copied");
+      await navigator.clipboard.writeText(isAi ? text : url);
+      setShareNote(isAi ? "Recipe copied. Paste it anywhere." : "Link copied");
     } catch (error) {
-      if ((error as Error).name !== "AbortError") setShareNote("Couldn't share. Copy the address bar instead.");
+      if ((error as Error).name !== "AbortError")
+        setShareNote(isAi ? "Couldn't share this recipe." : "Couldn't share. Copy the address bar instead.");
     }
     setTimeout(() => setShareNote(""), 2500);
   }
 
-  const startButton = (
-    <button type="button" onClick={openCook} className="btn btn-primary min-h-12 px-6 text-lg">
+  const startButton = recipe.steps.length ? (
+    <button type="button" onClick={startCooking} className="btn btn-primary min-h-12 px-6 text-lg">
       <Icon name="play" className="size-5" />
-      Start cooking
+      {midway ? `Continue from step ${page}` : "Start cooking"}
     </button>
-  );
+  ) : null;
+  const amounts = scale === 1 ? undefined : SCALES.find((s) => s.value === scale)?.label;
+  const changed = scale !== 1 || page > 0 || Object.keys(overrides).length > 0 || Object.keys(swaps).length > 0;
 
   return (
     <article className="mx-auto max-w-6xl px-4 pt-6 sm:px-6">
@@ -461,6 +470,18 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                   </button>
                 ))}
               </div>
+              {changed ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    reset();
+                    setListNote("");
+                  }}
+                  className="ml-auto py-1 text-sm font-semibold text-muted underline hover:text-ink"
+                >
+                  Start over
+                </button>
+              ) : null}
             </div>
             {countable.length ? (
               <div className="mt-4" data-print="hide">
@@ -473,7 +494,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                   <span className="sr-only">the swap button</span> to see what to use instead.
                 </p>
                 {missing.length ? (
-                  allOnList ? (
+                  allOnList && amountsMatch ? (
                     <p className="mt-3 text-sm font-semibold">
                       <span className="text-basil">✓ What you need is on your shopping list.</span>{" "}
                       <Link href="/list" className="text-brand underline">
@@ -491,7 +512,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                           strokeLinecap="round"
                         />
                       </svg>
-                      Add {missing.length} missing to my list
+                      {allOnList ? "Update amounts on my list" : `Add ${notOnList} missing to my list`}
                     </button>
                   )
                 ) : null}
@@ -512,7 +533,10 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                       id={id}
                       type="checkbox"
                       checked={Boolean(checked[i])}
-                      onChange={(e) => setOverrides((prev) => ({ ...prev, [i]: e.target.checked }))}
+                      onChange={(e) => {
+                        const ticked = e.target.checked;
+                        update((s) => ({ ticks: { ...s.ticks, [i]: ticked } }));
+                      }}
                       className="size-5 shrink-0 accent-[var(--basil)]"
                     />
                     <label
@@ -537,10 +561,10 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                       <button
                         type="button"
                         onClick={() =>
-                          setSwaps((prev) => {
-                            const next = { ...prev };
+                          update((s) => {
+                            const next = { ...s.swaps };
                             delete next[i];
-                            return next;
+                            return { swaps: next };
                           })
                         }
                         className="shrink-0 rounded-full border border-line bg-surface px-3 py-1 text-sm font-semibold text-muted hover:border-ink hover:text-ink"
@@ -577,6 +601,20 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
             <h2 id="method-title" className="section-title">
               Method
             </h2>
+            {amounts && recipe.steps.some(mentionsAmount) ? (
+              <p className="mt-3 max-w-prose text-muted">
+                You chose {amounts}. Amounts written in the steps are for the normal recipe, so go by the ingredient
+                list.
+              </p>
+            ) : null}
+            {recipe.steps.length ? null : (
+              <p className="mt-5 max-w-prose">
+                This recipe came without a method.{" "}
+                {recipe.sourceUrl || recipe.source.kind === "web"
+                  ? "Open the original page below for the steps."
+                  : "Ask AI below how to cook it."}
+              </p>
+            )}
             <ol className="mt-5 space-y-6">
               {recipe.steps.map((step, i) => (
                 <li key={i} className="flex gap-4">
@@ -593,15 +631,17 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                 </li>
               ))}
             </ol>
-            <div
-              className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4"
-              data-print="hide"
-            >
-              <p className="flex-1 basis-48">
-                <strong>Ready?</strong> Cook one step at a time, with timers and the screen kept on.
-              </p>
-              {startButton}
-            </div>
+            {startButton ? (
+              <div
+                className="mt-8 flex flex-wrap items-center gap-3 rounded-2xl border border-line p-4"
+                data-print="hide"
+              >
+                <p className="flex-1 basis-48">
+                  <strong>Ready?</strong> Cook one step at a time, with timers and the screen kept on.
+                </p>
+                {startButton}
+              </div>
+            ) : null}
             {recipe.tips?.length ? (
               <div className="mt-8 rounded-2xl bg-brand-soft p-5">
                 <h3 className="text-xl">Tips</h3>
@@ -684,11 +724,14 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
       <CookMode
         open={cookOpen}
         onClose={closeCook}
-        onOpen={openCook}
         title={recipe.title}
+        href={href}
         steps={recipe.steps}
         items={items}
         perStep={perStep}
+        amounts={amounts}
+        page={page}
+        onPage={setPage}
         onAskAi={() => setAskOpen(true)}
         note={note}
         onNoteChange={(text) => setNote(key, text)}
@@ -704,12 +747,11 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         onUse={(choice) => {
           if (!swapFor) return;
           const index = swapFor.index;
-          setSwaps((prev) => ({ ...prev, [index]: { ...choice, scale } }));
-          // A fresh swap should count as "have it" even if the box was unticked before.
-          setOverrides((prev) => {
-            const next = { ...prev };
-            delete next[index];
-            return next;
+          update((s) => {
+            // A fresh swap should count as "have it" even if the box was unticked before.
+            const ticks = { ...s.ticks };
+            delete ticks[index];
+            return { swaps: { ...s.swaps, [index]: { ...choice, scale: s.scale } }, ticks };
           });
           setSwapFor(null);
         }}

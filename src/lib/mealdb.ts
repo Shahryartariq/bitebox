@@ -2,7 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { env } from "./env";
-import { isLocalId, localRawMeals, localRecipe } from "./local-recipes";
+import { isLocalId, LOCAL_CUISINE, localRawMeals, localRecipe } from "./local-recipes";
 import { type MealRecord, type RawCategory, type RawMeal, toRecipe, toRecord } from "./mealdb-map";
 import { slugify } from "./text";
 import type { Category, Cuisine, Recipe, RecipeSummary } from "./types";
@@ -34,41 +34,80 @@ async function readFixture<T>(name: string): Promise<T> {
   return JSON.parse(await readFile(file, "utf8")) as T;
 }
 
-async function loadMeals(): Promise<RawMeal[]> {
-  if (env.sampleData) return readFixture<RawMeal[]>("meals.json");
+interface Loaded {
+  meals: RawMeal[];
+  /** Some letters didn't load, so a few recipes may be missing. */
+  partial: boolean;
+}
+
+async function loadMeals(): Promise<Loaded> {
+  if (env.sampleData) return { meals: await readFixture<RawMeal[]>("meals.json"), partial: false };
 
   const meals: RawMeal[] = [];
-  let failures = 0;
-  // Six at a time keeps us polite to a free API.
-  for (let i = 0; i < FIRST_CHARACTERS.length; i += 6) {
-    const batch = FIRST_CHARACTERS.slice(i, i + 6);
+  let failed: string[] = [];
+  const load = async (batch: string[]) => {
     const results = await Promise.allSettled(
       batch.map((c) => fetchJson<{ meals: RawMeal[] | null }>(`search.php?f=${c}`)),
     );
-    for (const result of results) {
+    results.forEach((result, i) => {
       if (result.status === "fulfilled") meals.push(...(result.value.meals ?? []));
-      else failures++;
-    }
+      else failed.push(batch[i]!);
+    });
+  };
+  // Six at a time keeps us polite to a free API.
+  for (let i = 0; i < FIRST_CHARACTERS.length; i += 6) await load(FIRST_CHARACTERS.slice(i, i + 6));
+  if (!meals.length) throw new Error(`TheMealDB is unavailable (${failed.length} requests failed)`);
+  if (failed.length) {
+    // One more try, so a brief hiccup doesn't hide every recipe that starts with that letter.
+    const again = failed;
+    failed = [];
+    for (let i = 0; i < again.length; i += 6) await load(again.slice(i, i + 6));
   }
-  if (!meals.length) throw new Error(`TheMealDB is unavailable (${failures} requests failed)`);
-  if (failures) console.warn(`[mealdb] ${failures} of ${FIRST_CHARACTERS.length} catalog requests failed`);
-  return meals;
+  if (failed.length) console.warn(`[mealdb] no recipes for: ${failed.join(", ")}`);
+  return { meals, partial: failed.length > 0 };
 }
 
 let catalogPromise: Promise<Catalog> | undefined;
+let lastGood: Catalog | undefined;
+
+const HOUR = 60 * 60 * 1000;
+
+function buildCatalog(meals: RawMeal[], loadedAt: number): Catalog {
+  const unique = new Map<string, RawMeal>();
+  for (const meal of [...localRawMeals(), ...meals]) if (meal?.idMeal && meal.strMeal) unique.set(meal.idMeal, meal);
+  const list = [...unique.values()];
+  return { meals: list, records: list.map(toRecord), byId: unique, loadedAt };
+}
+
+let localCatalog: Catalog | undefined;
+
+/** Only Bitebox's own Pakistani recipes: what still works when TheMealDB doesn't answer. */
+export function getLocalCatalog(): Catalog {
+  localCatalog ??= buildCatalog([], 0);
+  return localCatalog;
+}
 
 /** The whole TheMealDB catalog, indexed for search. Cached for an hour per server instance. */
 export async function getCatalog(): Promise<Catalog> {
   if (catalogPromise) {
     const current = await catalogPromise.catch(() => undefined);
-    if (current && Date.now() - current.loadedAt < 60 * 60 * 1000) return current;
+    if (current && Date.now() - current.loadedAt < HOUR) return current;
   }
-  const next = loadMeals().then((meals) => {
-    const unique = new Map<string, RawMeal>();
-    for (const meal of [...localRawMeals(), ...meals]) if (meal?.idMeal && meal.strMeal) unique.set(meal.idMeal, meal);
-    const list = [...unique.values()];
-    return { meals: list, records: list.map(toRecord), byId: unique, loadedAt: Date.now() };
-  });
+  const next = loadMeals().then(
+    ({ meals, partial }) => {
+      // A catalog with gaps is only kept for five minutes.
+      const catalog = buildCatalog(meals, partial ? Date.now() - HOUR + 5 * 60 * 1000 : Date.now());
+      if (!partial) lastGood = catalog;
+      return catalog;
+    },
+    (error: unknown) => {
+      if (!lastGood) throw error;
+      // TheMealDB is down: keep serving the recipes we have, and try again in five minutes.
+      console.error("[mealdb] refresh failed, keeping the previous catalog", error);
+      lastGood = { ...lastGood, loadedAt: Date.now() - HOUR + 5 * 60 * 1000 };
+      return lastGood;
+    },
+  );
   catalogPromise = next;
   next.catch(() => {
     if (catalogPromise === next) catalogPromise = undefined;
@@ -89,7 +128,10 @@ export async function getRecipe(id: string): Promise<Recipe | null> {
 }
 
 export async function getCuisines(): Promise<Cuisine[]> {
-  const { records } = await getCatalog();
+  return countCuisines((await getCatalog()).records);
+}
+
+function countCuisines(records: MealRecord[]): Cuisine[] {
   const counts = new Map<string, number>();
   for (const r of records)
     if (r.summary.cuisine) counts.set(r.summary.cuisine, (counts.get(r.summary.cuisine) ?? 0) + 1);
@@ -99,10 +141,10 @@ export async function getCuisines(): Promise<Cuisine[]> {
 }
 
 export async function getCuisine(slug: string): Promise<{ cuisine: Cuisine; recipes: RecipeSummary[] } | null> {
-  const cuisines = await getCuisines();
-  const cuisine = cuisines.find((c) => c.slug === slug);
+  // The Pakistani page is made of Bitebox's own recipes, so it doesn't need TheMealDB to be up.
+  const { records } = slug === slugify(LOCAL_CUISINE) ? await getCatalog().catch(getLocalCatalog) : await getCatalog();
+  const cuisine = countCuisines(records).find((c) => c.slug === slug);
   if (!cuisine) return null;
-  const { records } = await getCatalog();
   const recipes = records
     .filter((r) => r.summary.cuisine === cuisine.name)
     .map((r) => r.summary)

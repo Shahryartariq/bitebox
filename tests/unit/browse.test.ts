@@ -8,7 +8,7 @@ import { PAKISTANI_RECIPES } from "@/data/pakistani";
 
 describe("Roman Urdu words", () => {
   it("search reads them as the English ingredient", () => {
-    expect(tokens("aloo gosht")).toEqual(["potato", "gosht"]);
+    expect(tokens("aloo gosht")).toEqual(["potato", "lamb"]);
     expect(tokens("hari mirch")).toEqual(["hari", "chilli"]);
     expect(tokens("green chillies")).toEqual(["green", "chilli"]);
     expect(tokens("anday")).toEqual(["egg"]);

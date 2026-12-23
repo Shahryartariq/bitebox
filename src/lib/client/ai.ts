@@ -28,6 +28,13 @@ export interface ChatMessage {
   content: string;
 }
 
+/** What goes to the AI: the latest turns, starting with a question, each within the server's limits. */
+export function recentTurns(messages: ChatMessage[]): ChatMessage[] {
+  const recent = messages.slice(-9);
+  const start = recent.findIndex((m) => m.role === "user");
+  return recent.slice(Math.max(0, start)).map((m) => ({ ...m, content: m.content.slice(0, 1200).trim() }));
+}
+
 /** Stream an answer; `onText` gets the whole answer so far each time more arrives. */
 export async function askKitchenHelper(
   recipe: RecipeRef,
@@ -41,7 +48,7 @@ export async function askKitchenHelper(
     res = await fetch("/api/ai/ask", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ recipe, messages, cooking }),
+      body: JSON.stringify({ recipe, messages: recentTurns(messages), cooking }),
       signal,
     });
   } catch (error) {

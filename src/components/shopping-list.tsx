@@ -15,6 +15,7 @@ export function ShoppingList() {
   const mounted = useHydrated();
   const [extra, setExtra] = useState("");
   const [note, setNote] = useState("");
+  const [formNote, setFormNote] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
 
   const withAisle = useMemo(() => items.map((item) => ({ item, aisle: aisleFor(item.name) })), [items]);
@@ -53,32 +54,41 @@ export function ShoppingList() {
   if (!mounted) return <div className="mt-10 h-40" aria-hidden="true" />;
 
   const addForm = (
-    <form
-      className="mt-8 flex max-w-xl gap-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const value = extra.trim();
-        if (!value) return;
-        add([{ text: value, name: value }]);
-        setExtra("");
-      }}
-    >
-      <label htmlFor="list-extra" className="sr-only">
-        Add something else
-      </label>
-      <input
-        id="list-extra"
-        value={extra}
-        onChange={(e) => setExtra(e.target.value)}
-        placeholder="Add something else, e.g. 2 lemons"
-        maxLength={120}
-        autoComplete="off"
-        className="field"
-      />
-      <button type="submit" className="btn btn-quiet shrink-0" disabled={!extra.trim()}>
-        Add
-      </button>
-    </form>
+    <>
+      <form
+        className="mt-8 flex max-w-xl gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const value = extra.trim();
+          if (!value) return;
+          const { added } = add([{ text: value, name: value }]);
+          setExtra("");
+          setFormNote(added ? "" : `“${value}” is already on your list.`);
+        }}
+      >
+        <label htmlFor="list-extra" className="sr-only">
+          Add something else
+        </label>
+        <input
+          id="list-extra"
+          value={extra}
+          onChange={(e) => {
+            setExtra(e.target.value);
+            setFormNote("");
+          }}
+          placeholder="Add something else, e.g. 2 lemons"
+          maxLength={120}
+          autoComplete="off"
+          className="field"
+        />
+        <button type="submit" className="btn btn-quiet shrink-0" disabled={!extra.trim()}>
+          Add
+        </button>
+      </form>
+      <p role="status" className="mt-2 text-sm font-semibold empty:hidden">
+        {formNote}
+      </p>
+    </>
   );
 
   if (!items.length) {
@@ -209,7 +219,9 @@ export function ShoppingList() {
                 <Link href={r.href} className="flex-1 font-semibold hover:underline">
                   {r.title}
                 </Link>
-                <span className="text-sm text-muted">{r.count} items</span>
+                <span className="text-sm text-muted">
+                  {r.count} {r.count === 1 ? "item" : "items"}
+                </span>
                 <button
                   type="button"
                   onClick={() => removeRecipe(r.href)}

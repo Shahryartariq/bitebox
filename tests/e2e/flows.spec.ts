@@ -126,7 +126,7 @@ test("nothing found offers an AI recipe", async ({ page }) => {
   // AI recipes can be saved and opened again from this browser.
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.goto("/saved");
-  await page.getByRole("link", { name: "Quick moon cheese pie" }).click();
+  await page.getByRole("list", { name: "Saved recipes" }).getByRole("link", { name: "Quick moon cheese pie" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Quick moon cheese pie");
 });
 

@@ -54,7 +54,8 @@ export async function POST(request: Request) {
         model: chatModel(modelId),
         system: `${KITCHEN_HELPER_SYSTEM}\n\n${recipeContext(recipe, body.data.cooking)}`,
         messages: body.data.messages,
-        maxOutputTokens: 700,
+        // Includes the model's thinking; the prompt keeps answers short, this only stops them being cut off.
+        maxOutputTokens: 1400,
         temperature: 0.5,
         maxRetries: 0,
         providerOptions,

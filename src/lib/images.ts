@@ -29,7 +29,7 @@ export const IMAGE_PRESETS = {
     widths: [400, 600, 800],
     ratio: 3 / 4,
     mealdb: ["medium", "large", "original"],
-    sizes: "(min-width: 1024px) 280px, (min-width: 640px) 46vw, 92vw",
+    sizes: "(min-width: 1024px) 280px, 46vw",
   },
   /** The big photo at the top of a recipe page. */
   hero: {

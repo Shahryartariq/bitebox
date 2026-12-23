@@ -5,10 +5,10 @@ import { AdSlot } from "@/components/ad-slot";
 import { Pagination } from "@/components/pagination";
 import { RecipeCard, RecipeGrid } from "@/components/recipe-card";
 import { SearchBox } from "@/components/search-box";
-import { getCatalog, getCategories } from "@/lib/mealdb";
-import { matchPantry, parsePantryInput, searchMeals } from "@/lib/search";
+import { getCatalog, getCategories, getLocalCatalog } from "@/lib/mealdb";
+import { matchPantry, parsePantryInput, searchMeals, searchWithSpelling } from "@/lib/search";
 import { LOCAL_CUISINE } from "@/lib/local-recipes";
-import { looksLikeUrl, slugify, toUrl } from "@/lib/text";
+import { findUrl, slugify } from "@/lib/text";
 import type { Category, RecipeSummary } from "@/lib/types";
 
 type Params = Promise<{
@@ -88,7 +88,8 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
   const requestedPage = pageNumber(first(params.page));
   const only = slugify(first(params.only)).slice(0, 40);
 
-  if (query && looksLikeUrl(query)) redirect(`/import?url=${encodeURIComponent(toUrl(query))}`);
+  const pastedUrl = query ? findUrl(query) : undefined;
+  if (pastedUrl) redirect(`/import?url=${encodeURIComponent(pastedUrl)}`);
 
   let records: Awaited<ReturnType<typeof getCatalog>>["records"] = [];
   let categories: Category[] = [];
@@ -97,12 +98,18 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
     [records, categories] = await Promise.all([getCatalog().then((c) => c.records), getCategories()]);
   } catch (error) {
     console.error("[search] catalog unavailable", error);
+    // TheMealDB is down, but Bitebox's own Pakistani recipes don't depend on it.
+    records = getLocalCatalog().records;
     failed = true;
   }
 
   const searched = Boolean(query || items.length);
   const allPantryHits = items.length ? matchPantry(records, items) : [];
-  const allHits = !items.length && query ? searchMeals(records, query) : [];
+  const textQuery = items.length ? "" : query;
+  // With only part of the library, a word that isn't found is probably missing, not misspelled.
+  const { hits: allHits, corrected } = failed
+    ? { hits: searchMeals(records, textQuery), corrected: undefined }
+    : searchWithSpelling(records, textQuery);
   const browse = searched ? [] : records.map((r) => r.summary).sort((a, b) => a.title.localeCompare(b.title, "en"));
   const total = items.length ? allPantryHits.length : query ? allHits.length : browse.length;
 
@@ -117,16 +124,16 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
   const from = (page - 1) * PER_PAGE;
   const to = Math.min(shown, from + PER_PAGE);
 
-  const aiPrompt = items.length ? `something with ${items.join(", ")}` : query;
+  const aiPrompt = items.length ? `something with ${items.join(", ")}` : (corrected ?? query);
   const aiHref = `/create?q=${encodeURIComponent(aiPrompt)}${items.length ? `&have=${encodeURIComponent(items.join(","))}` : ""}`;
   const href = (n: number) => pageHref(query, items, n, filter?.value);
 
   let heading: string;
-  if (failed) heading = "Recipes couldn't load";
-  else if (!searched) heading = "All recipes";
+  if (failed && !total) heading = "Recipes couldn't load";
+  else if (!searched) heading = failed ? "Pakistani recipes" : "All recipes";
   else if (!total) heading = `Nothing found for “${items.length ? items.join(", ") : query}”`;
   else if (items.length) heading = `${total} ${total === 1 ? "recipe uses" : "recipes use"} what you have`;
-  else heading = `${total} ${total === 1 ? "recipe" : "recipes"} for “${query}”`;
+  else heading = `${total} ${total === 1 ? "recipe" : "recipes"} for “${corrected ?? query}”`;
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-8 sm:px-6">
@@ -143,6 +150,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
       <h1 className="mt-10 text-3xl sm:text-4xl" aria-live="polite">
         {heading}
       </h1>
+      {corrected ? (
+        <p className="mt-2 text-muted">
+          Nothing matched “{query}”, so these are results for <strong className="text-ink">{corrected}</strong>.
+        </p>
+      ) : null}
       {filters.length ? (
         <nav aria-label="Filter results" className="mt-5">
           <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
@@ -175,7 +187,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Param
 
       {failed ? (
         <p className="mt-3 max-w-prose text-muted">
-          The recipe library didn&apos;t answer. Try again in a minute, or let AI write a recipe now.
+          {total
+            ? "The world recipe library isn't answering, so only our Pakistani recipes are shown. Try again in a minute for the rest."
+            : "The recipe library didn't answer. Try again in a minute, or let AI write a recipe now."}
         </p>
       ) : null}
 
