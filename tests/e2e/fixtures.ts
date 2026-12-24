@@ -10,7 +10,7 @@ export const test = base.extend({
     await provide({ "x-real-ip": `198.51.${randomInt(256)}.${randomInt(256)}` });
   },
   page: async ({ page }, provide) => {
-    for (const host of ["**/www.themealdb.com/**", "**/images.unsplash.com/**"]) {
+    for (const host of ["**/www.themealdb.com/**", "**/images.unsplash.com/**", "**/_next/image?*"]) {
       await page.route(host, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: PHOTO }));
     }
     await provide(page);

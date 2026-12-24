@@ -93,6 +93,16 @@ test("phones get the small copy of card photos", async ({ page, isMobile }) => {
   await expect.poll(() => card.evaluate((img: HTMLImageElement) => img.currentSrc)).toMatch(/\/medium$/);
 });
 
+test("the pictures of dish types are small files", async ({ page }) => {
+  await page.goto("/");
+  const pictures = page.locator("section[aria-labelledby=types-title] img");
+  expect(await pictures.count()).toBeGreaterThan(0);
+  for (const src of await pictures.evaluateAll((all) => all.map((img) => (img as HTMLImageElement).srcset))) {
+    // The original is a 100 KB PNG; Next makes a copy for the size on screen.
+    expect(src).toMatch(/^\/_next\/image\?url=.*w=96.* 1x, .*w=256.* 2x$/);
+  }
+});
+
 test("shared links carry a title, address, site name and picture", async ({ page }) => {
   for (const [path, title] of [
     ["/", "Bitebox: Find a recipe. Fix what's missing."],

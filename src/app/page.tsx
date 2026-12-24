@@ -1,3 +1,4 @@
+import { getImageProps } from "next/image";
 import Link from "next/link";
 import { FirstPhoto } from "@/components/first-photo";
 import { JsonLd } from "@/components/json-ld";
@@ -193,11 +194,8 @@ export default async function HomePage() {
                   >
                     {c.image ? (
                       <img
-                        src={c.image}
+                        {...getImageProps({ src: c.image, alt: "", width: 88, height: 55, loading: "lazy" }).props}
                         alt=""
-                        width={160}
-                        height={100}
-                        loading="lazy"
                         className="h-11 w-auto object-contain sm:h-14"
                       />
                     ) : null}

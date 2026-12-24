@@ -59,6 +59,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   serverExternalPackages: ["undici"],
+  images: {
+    // Only the "Browse by type" pictures: they come as 100 KB PNGs in one size. Recipe photos have
+    // smaller copies of their own (src/lib/images.ts), which keeps this well inside Vercel's free limit.
+    remotePatterns: [new URL("https://www.themealdb.com/images/category/**")],
+    minimumCacheTTL: 31 * 24 * 60 * 60,
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
