@@ -47,7 +47,7 @@ export const IMAGE_PRESETS = {
     // A decorative wide photo: a little more compression is invisible here.
     quality: 50,
     mealdb: ["original"],
-    sizes: "(min-width: 1152px) 1104px, 94vw",
+    sizes: "(min-width: 1152px) 1104px, (min-width: 640px) 94vw, 90vw",
   },
   /** The photo collage next to the home page search box. */
   collage: {
@@ -75,6 +75,18 @@ export function isUnsplash(url: string): boolean {
 export function mealdbBase(url: string): string | undefined {
   if (!/^https:\/\/www\.themealdb\.com\/images\//.test(url)) return undefined;
   return url.replace(/\/(small|medium|large)$/, "");
+}
+
+/**
+ * TheMealDB stopped shrinking "/medium" in 2026: for photos uploaded since, it's the full-size file
+ * (about 150 KB, three times "/large"). The upload time is at the end of the file name.
+ */
+const MEDIUM_WORKS_UNTIL = Date.UTC(2026, 0, 1) / 1000;
+
+function mealdbCopies(base: string, wanted: Preset["mealdb"]): Preset["mealdb"] {
+  const uploaded = Number(/(\d{10})\.\w+$/.exec(base)?.[1] ?? 0);
+  if (uploaded < MEDIUM_WORKS_UNTIL) return wanted;
+  return [...new Set(wanted.map((size) => (size === "medium" ? "large" : size)))];
 }
 
 /** An Unsplash photo at a given width (and crop), at a quality that looks good on food. */
@@ -113,8 +125,9 @@ export function responsiveImage(
   const base = mealdbBase(url);
   if (base) {
     const copy = (size: keyof typeof MEALDB_WIDTH) => (size === "original" ? base : `${base}/${size}`);
-    const srcSet = p.mealdb.map((size) => `${copy(size)} ${MEALDB_WIDTH[size]}w`).join(", ");
-    return { src: copy(p.mealdb[p.mealdb.length - 1]!), srcSet, sizes: p.sizes };
+    const sizes = mealdbCopies(base, p.mealdb);
+    const srcSet = sizes.map((size) => `${copy(size)} ${MEALDB_WIDTH[size]}w`).join(", ");
+    return { src: copy(sizes[sizes.length - 1]!), srcSet, sizes: p.sizes };
   }
   return { src: url };
 }

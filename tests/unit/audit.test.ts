@@ -229,6 +229,18 @@ describe("responsive images", () => {
     expect(responsiveImage("https://cdn.example.com/a.jpg", "hero")).toEqual({ src: "https://cdn.example.com/a.jpg" });
     expect(responsiveImage(undefined, "hero")).toBeUndefined();
   });
+
+  it("skips TheMealDB's \"/medium\" copy where it's as heavy as the original", () => {
+    const photo = (name: string) =>
+      responsiveImage(`https://www.themealdb.com/images/media/meals/${name}.jpg`, "card")!;
+    // Uploaded 2025-12-24: /medium is 40 KB. Uploaded 2026-04-30: /medium is 126 KB and /large 46 KB.
+    expect(photo("rw64di1766595573").srcSet).toContain("/medium 350w");
+    expect(photo("zy4fs51777540384").srcSet).toBe(
+      ["/large 500w", " 700w"]
+        .map((s) => `https://www.themealdb.com/images/media/meals/zy4fs51777540384.jpg${s}`)
+        .join(", "),
+    );
+  });
 });
 
 describe("pages", () => {
