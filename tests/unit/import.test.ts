@@ -155,3 +155,54 @@ describe("validateUrl", () => {
     expect(() => validateUrl(url)).toThrow(ImportError);
   });
 });
+
+describe("methods written in one block", () => {
+  const steps = (recipeInstructions: unknown) =>
+    extractRecipe(
+      `<script type="application/ld+json">${JSON.stringify({ "@type": "Recipe", name: "Dal", recipeIngredient: ["1 cup lentils"], recipeInstructions })}</script>`,
+      "https://x.example/dal",
+    )?.steps;
+
+  it("splits list items and paragraphs", () => {
+    expect(steps("<ol><li>Wash the lentils.</li><li>Boil them.</li></ol>")).toEqual([
+      "Wash the lentils.",
+      "Boil them.",
+    ]);
+    expect(steps("<p>Wash the lentils.</p><p>Boil <b>them</b>.</p>")).toEqual(["Wash the lentils.", "Boil them."]);
+    expect(steps(["<p>Wash.</p><p>Boil.</p>"])).toEqual(["Wash.", "Boil."]);
+    expect(steps([{ "@type": "HowToStep", text: "<p>Wash.</p><p>Boil.</p>" }])).toEqual(["Wash.", "Boil."]);
+  });
+
+  it("splits numbered steps written on one line", () => {
+    expect(steps("1. Wash the lentils. 2. Boil them for 20 minutes. 3. Serve hot.")).toEqual([
+      "Wash the lentils.",
+      "Boil them for 20 minutes.",
+      "Serve hot.",
+    ]);
+  });
+
+  it("splits one long paragraph into steps that can be followed", () => {
+    const long = Array.from({ length: 12 }, (_, i) => `Do part ${i + 1} of the work slowly over a low heat.`).join(" ");
+    const result = steps(long)!;
+    expect(result.length).toBeGreaterThan(2);
+    expect(result.join(" ")).toBe(long);
+  });
+
+  it("keeps a short step with two sentences whole", () => {
+    expect(steps([{ "@type": "HowToStep", text: "Heat the oil. Add the onion." }])).toEqual([
+      "Heat the oil. Add the onion.",
+    ]);
+  });
+});
+
+describe("private IPv6 ranges", () => {
+  it.each(["64:ff9b:1::a00:1", "100::1", "2001::1", "2001:0:4136:e378::1", "fec0::1", "5f00::1"])(
+    "refuses %s",
+    (ip) => {
+      expect(isBlockedAddress(ip)).toBe(true);
+    },
+  );
+  it.each(["2606:4700::1111", "2001:4860:4860::8888", "2a00:1450:4001::1", "64:ff9b::808:808"])("allows %s", (ip) => {
+    expect(isBlockedAddress(ip)).toBe(false);
+  });
+});

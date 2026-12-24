@@ -177,7 +177,12 @@ export function decodeEntities(input: string): string {
 
 /** Strip tags and decode entities; collapse whitespace. */
 export function plainText(input: string): string {
-  return decodeEntities(input.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, " "))
+  return decodeEntities(
+    input
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/(?:<[^>]*>)+(?=[.,;:!?)])/g, "")
+      .replace(/<[^>]*>/g, " "),
+  )
     .replace(/[ \t ]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
     .trim();

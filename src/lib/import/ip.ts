@@ -59,10 +59,15 @@ function blockedV6(ip: string): boolean {
   if (a === 0 && b === 0 && c === 0 && d === 0 && e === 0 && (f === 0xffff || f === 0)) {
     return blockedV4(`${h >>> 8}.${h & 0xff}.${i >>> 8}.${i & 0xff}`);
   }
+  if (a === 0x64 && b === 0xff9b && c === 1) return true; // local-use NAT64 64:ff9b:1::/48
   if (a === 0x64 && b === 0xff9b) return blockedV4(`${h >>> 8}.${h & 0xff}.${i >>> 8}.${i & 0xff}`); // NAT64
   if ((a & 0xfe00) === 0xfc00) return true; // unique local fc00::/7
   if ((a & 0xffc0) === 0xfe80) return true; // link-local fe80::/10
+  if ((a & 0xffc0) === 0xfec0) return true; // old site-local fec0::/10
   if ((a & 0xff00) === 0xff00) return true; // multicast
+  if (a === 0x100 && b === 0 && c === 0 && d === 0) return true; // discard-only 100::/64
+  if (a === 0x2001 && b === 0) return true; // Teredo 2001::/32
+  if (a === 0x5f00) return true; // segment routing 5f00::/16
   if (a === 0x2001 && b === 0x0db8) return true; // documentation
   if (a === 0x2002) return blockedV4(`${b >>> 8}.${b & 0xff}.${c >>> 8}.${c & 0xff}`); // 6to4
   return false;
