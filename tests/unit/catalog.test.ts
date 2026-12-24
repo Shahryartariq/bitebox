@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
 const HOUR = 60 * 60 * 1000;
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
 
 type Load = typeof import("@/lib/mealdb");
 let db: Load;
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: Mock<(url: string) => Promise<Response>>;
 let titles: (letter: string) => string[];
 
 beforeEach(async () => {

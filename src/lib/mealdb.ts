@@ -139,7 +139,7 @@ export async function getCuisines(): Promise<Cuisine[]> {
   return countCuisines((await getCatalog()).records);
 }
 
-function countCuisines(records: MealRecord[]): Cuisine[] {
+export function countCuisines(records: MealRecord[]): Cuisine[] {
   const counts = new Map<string, number>();
   for (const r of records)
     if (r.summary.cuisine) counts.set(r.summary.cuisine, (counts.get(r.summary.cuisine) ?? 0) + 1);

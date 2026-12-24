@@ -6,6 +6,7 @@ import { PAKISTANI_RECIPES } from "@/data/pakistani";
 import { LOCAL_CUISINE, unsplashUrl } from "@/lib/local-recipes";
 import { responsiveImage } from "@/lib/images";
 import { getCatalog, getCategories, getCuisines, getDailyPicks } from "@/lib/mealdb";
+import { retrySoon } from "@/lib/retry-soon";
 import { SITE_DESCRIPTION } from "@/lib/site";
 import type { Category, Cuisine, RecipeSummary } from "@/lib/types";
 
@@ -59,19 +60,20 @@ async function loadHome(): Promise<{
 } | null> {
   try {
     const [picks, cuisines, categories, catalog] = await Promise.all([
-      getDailyPicks(12),
+      getDailyPicks(8),
       getCuisines(),
       getCategories(),
       getCatalog(),
     ]);
     return {
-      picks: picks.filter((p) => p.cuisine !== LOCAL_CUISINE).slice(0, 8),
+      picks,
       cuisines,
       categories,
       total: catalog.records.length,
     };
   } catch (error) {
     console.error("[home] recipes unavailable", error);
+    await retrySoon();
     return null;
   }
 }
