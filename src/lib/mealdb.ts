@@ -67,8 +67,8 @@ async function loadMeals(): Promise<Loaded> {
   return { meals, partial: failed.length > 0 };
 }
 
-let catalogPromise: Promise<Catalog> | undefined;
-let lastGood: Catalog | undefined;
+let current: Catalog | undefined;
+let loading: Promise<Catalog> | undefined;
 
 const HOUR = 60 * 60 * 1000;
 
@@ -87,32 +87,40 @@ export function getLocalCatalog(): Catalog {
   return localCatalog;
 }
 
-/** The whole TheMealDB catalog, indexed for search. Cached for an hour per server instance. */
+/**
+ * Loads the library again; everyone who asks meanwhile shares the same load. When it fails or comes
+ * back with gaps, the recipes we already have stay, and the next try is in five minutes.
+ */
+function reload(): Promise<Catalog> {
+  loading ??= loadMeals()
+    .then(
+      ({ meals, partial }) => {
+        const soon = Date.now() - HOUR + 5 * 60 * 1000;
+        if (partial && current) current = { ...current, loadedAt: soon };
+        else current = buildCatalog(meals, partial ? soon : Date.now());
+        return current;
+      },
+      (error: unknown) => {
+        if (!current) throw error;
+        console.error("[mealdb] refresh failed, keeping the previous catalog", error);
+        current = { ...current, loadedAt: Date.now() - HOUR + 5 * 60 * 1000 };
+        return current;
+      },
+    )
+    .finally(() => {
+      loading = undefined;
+    });
+  return loading;
+}
+
+/**
+ * The whole TheMealDB catalog, indexed for search. Reloaded every hour in the background, so
+ * only the first visitor of a new server instance waits for it.
+ */
 export async function getCatalog(): Promise<Catalog> {
-  if (catalogPromise) {
-    const current = await catalogPromise.catch(() => undefined);
-    if (current && Date.now() - current.loadedAt < HOUR) return current;
-  }
-  const next = loadMeals().then(
-    ({ meals, partial }) => {
-      // A catalog with gaps is only kept for five minutes.
-      const catalog = buildCatalog(meals, partial ? Date.now() - HOUR + 5 * 60 * 1000 : Date.now());
-      if (!partial) lastGood = catalog;
-      return catalog;
-    },
-    (error: unknown) => {
-      if (!lastGood) throw error;
-      // TheMealDB is down: keep serving the recipes we have, and try again in five minutes.
-      console.error("[mealdb] refresh failed, keeping the previous catalog", error);
-      lastGood = { ...lastGood, loadedAt: Date.now() - HOUR + 5 * 60 * 1000 };
-      return lastGood;
-    },
-  );
-  catalogPromise = next;
-  next.catch(() => {
-    if (catalogPromise === next) catalogPromise = undefined;
-  });
-  return next;
+  if (!current) return reload();
+  if (Date.now() - current.loadedAt >= HOUR) void reload();
+  return current;
 }
 
 export async function getRecipe(id: string): Promise<Recipe | null> {
@@ -185,18 +193,19 @@ export async function getCategory(slug: string): Promise<{ category: Category; r
   return { category, recipes };
 }
 
-/** A stable daily selection, so the home page changes once a day and caches well. */
+/** World recipes for the home page (Pakistani ones have their own row). Changes once a day, so it caches well. */
 export async function getDailyPicks(count: number, date = new Date()): Promise<RecipeSummary[]> {
   const { records } = await getCatalog();
   const day = Math.floor(date.getTime() / (DAY * 1000));
   const scored = records.map((r) => {
-    let h = day ^ Number(r.summary.id);
+    let h = day;
+    for (const c of r.summary.id) h = Math.imul(h ^ c.charCodeAt(0), 0x01000193);
     h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
     h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
     return { r, h: (h ^ (h >>> 16)) >>> 0 };
   });
   return scored
-    .filter(({ r }) => r.summary.image)
+    .filter(({ r }) => r.summary.image && r.summary.cuisine !== LOCAL_CUISINE)
     .sort((a, b) => a.h - b.h)
     .slice(0, count)
     .map(({ r }) => r.summary);
