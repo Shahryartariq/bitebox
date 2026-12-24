@@ -220,26 +220,64 @@ export function parseIngredientLine(line: string): Ingredient {
   return { measure: measure.trim(), name: rest || measure.trim() };
 }
 
+/** Numbering, "STEP 1", bullets and checkboxes in front of a step. */
+const STEP_LABEL = /^(?:step\s*\d+\s*[:.)–-]*|\d+\s*[.)](?!\d)|[•▪●▢☐□*-])\s*/i;
+/** Headings recipe sites put on a line of their own, with no colon to give them away. */
+const HEADING =
+  /^(?:(?:pro\s+)?tips?|notes?|equipment|serving|cooking|baking|cooling|glaze|assembly|prep(?:aration)?|topping|filling|variations?|to serve)$/i;
+/** Headings that only say "here come the steps". */
+const EMPTY_HEADING = /^(?:(?:cooking\s+)?instructions?|directions?|method|steps?)$/i;
+const LETTER = /\p{L}/u;
+
+const isShouting = (line: string) => LETTER.test(line) && line === line.toUpperCase();
+
+/** The heading's text when a line is a heading for what follows ("For the sauce:"), otherwise undefined. */
+function headingText(line: string, next: string | undefined): string | undefined {
+  if (line.length > 60) return undefined;
+  const text = line.replace(/\s*:$/, "");
+  const shouted = isShouting(text) && !/[.!?]$/.test(text) && next !== undefined && !isShouting(next);
+  if (text === line && !HEADING.test(line) && !EMPTY_HEADING.test(line) && !shouted) return undefined;
+  if (EMPTY_HEADING.test(text)) return "";
+  return isShouting(text) ? text.charAt(0) + text.slice(1).toLowerCase() : text;
+}
+
 /** Turn a block of instructions into steps. */
 export function splitSteps(instructions: string): string[] {
   const lines = instructions
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((l) => l.replace(/­/g, "-").trim())
-    .filter(Boolean);
+    .map((l) =>
+      l
+        .replace(/\u00ad/g, "-")
+        .replace(/[\u200b\u2060\ufeff]/g, "")
+        .trim()
+        .replace(STEP_LABEL, "")
+        .trim(),
+    )
+    // A bare "STEP 1", "2" or "▢" isn't a step.
+    .filter((l) => LETTER.test(l));
 
   const merged: string[] = [];
-  for (const raw of lines) {
-    const line = raw.replace(/^(?:step\s*\d+\s*[:.)-]?|\d+\s*[.)]|[•▪●*-])\s*/i, "").trim();
-    if (!line) continue; // a bare "STEP 1" heading
+  let heading = "";
+  lines.forEach((line, i) => {
+    const title = headingText(line, lines[i + 1]);
+    if (title !== undefined) {
+      if (title) heading += `${title}: `;
+      return;
+    }
     const prev = merged[merged.length - 1];
-    // Hard-wrapped lines: previous line ends mid-sentence and this one carries on in lowercase.
-    if (prev && !/[.!?:)]$/.test(prev) && /^[a-z(]/.test(line)) {
+    if (heading) {
+      merged.push(`${heading}${line}`);
+      heading = "";
+    } else if (prev && !/[.!?:)]$/.test(prev) && /^[a-z(]/.test(line)) {
+      // Hard-wrapped lines: previous line ends mid-sentence and this one carries on in lowercase.
       merged[merged.length - 1] = `${prev} ${line}`;
     } else {
       merged.push(line);
     }
-  }
+  });
+  // Nothing but headings: better to show them than an empty method.
+  if (!merged.length) merged.push(...lines);
 
   // One big paragraph: split it into steps of about two sentences.
   if (merged.length === 1 && merged[0]!.length > 320) {
