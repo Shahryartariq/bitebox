@@ -31,6 +31,10 @@ export default function PrivacyPage() {
           These stay on your device and aren&apos;t sent to Bitebox, except what&apos;s needed when you search with your
           ingredients or ask AI. Clearing your browser data removes them.
         </p>
+        <p>
+          The backup you can download on the Saved page is a file on your device. It isn&apos;t sent to Bitebox, and
+          restoring one reads it in your browser.
+        </p>
         <h2>Sent to the server</h2>
         <ul>
           <li>Your searches and pasted links, to find and import recipes.</li>

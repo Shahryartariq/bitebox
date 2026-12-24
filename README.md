@@ -10,7 +10,7 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 
 ## What it does
 
-- **Search by dish, ingredient, cuisine or course.** About 800 recipes from [TheMealDB](https://www.themealdb.com), indexed on the server and ranked so title matches come before ingredient matches. Plurals and spelling variants match ("tomatoes" finds "tomato", "eggplant" finds "aubergine"). When nothing matches, typos are corrected ("chiken biryanni") and the page says so.
+- **Search by dish, ingredient, cuisine or course.** About 800 recipes from [TheMealDB](https://www.themealdb.com), indexed on the server and ranked so title matches come before ingredient matches. Plurals and spelling variants match ("tomatoes" finds "tomato", "eggplant" finds "aubergine"). When nothing matches, typos are corrected ("chiken biryanni") and the page says so. Common dishes and ingredients also work in Urdu script ("بریانی").
 - **Pakistani recipes.** Biryani, chicken karahi, nihari, haleem, chapli and seekh kebabs, aloo gosht, daal chawal, chana chaat, pakoras, aloo paratha, chicken tikka, bhindi, kheer and gulab jamun, written for home kitchens with times and servings. Search understands other spellings ("kabab", "pakoray", "khichra") and Roman Urdu ("aloo", "gosht", "keema").
 - **Cook with what you have.** Add the ingredients in your kitchen and Bitebox ranks recipes by how many of them each one uses and how little else you'd need to buy. The list is remembered in your browser, and opening someone else's link doesn't replace it.
 - **Import a recipe from any site.** Paste a link and Bitebox reads the schema.org Recipe data most food sites publish, then shows it in the same view with a link back to the publisher.
@@ -19,6 +19,7 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 - **Let AI write it.** When a search finds nothing, Bitebox can write a recipe for it, using what you have.
 - **Cook mode.** One step at a time in large text, with the ingredients each step needs, timers, and the screen kept on. Timers keep running and ringing on every page and after a reload, and your amounts, ticks, swaps and current step are kept for a day.
 - **Shopping list.** Add what's missing from a recipe, sorted by shop section, and send it on WhatsApp. Switch to Double later and one tap updates the amounts.
+- **Take it with you.** Without accounts, everything stays in one browser, so the Saved page can download a backup file (saved recipes, notes, lists) and add it to another phone.
 - **Made for the kitchen.** Half, double or triple the amounts with proper kitchen fractions, tick off what you have, save recipes without an account, print a clean copy, light and dark themes, works on phones.
 
 ![Pakistani favourites on the home page](docs/screenshots/pakistani.jpg)
@@ -54,13 +55,15 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 
 Imported recipes are cached for an hour, aren't stored, and their pages are `noindex`.
 
-**When something is slow or down.** A line at the top shows that the next page is loading. Offline, the page you're on stays and says what won't work. If TheMealDB doesn't answer, an instance keeps serving the last catalog it loaded; without one, search and the Pakistani pages still work from Bitebox's own recipes.
+**When something is slow or down.** A line at the top shows that the next page is loading. Offline, the page you're on stays and says what won't work. If TheMealDB doesn't answer, an instance keeps serving the last catalog it loaded; without one, search, `/cuisines`, the sitemap and the Pakistani pages still work from Bitebox's own recipes, and builds don't fail. When the day's catalog is due, visitors get the current one while a single reload runs.
 
-**What the browser keeps.** There are no accounts: saved recipes, the last 20 AI recipes, notes, lists, timers and cooking progress live in `localStorage` (see `src/lib/client/storage.ts` and the privacy page).
+**What the browser keeps.** There are no accounts: saved recipes, the last 20 AI recipes, notes, lists, timers and cooking progress live in `localStorage` (see `src/lib/client/storage.ts` and the privacy page). Everything read back is checked first (`stored-shapes.ts`), so one damaged entry can't break a page. A backup file goes through the same checks, and restoring only adds.
 
 **AI.** The kitchen helper never trusts recipe text from the browser for database or imported recipes: the server loads the recipe again by id or URL and builds the prompt itself. Prompts tell the model to treat recipe text as data, put food safety first and flag allergens. Swaps and AI recipes use structured output validated with Zod. Every AI route checks the request's origin, limits body size, and is rate limited per visitor (a daily-rotating hash of the IP, never the raw address) plus a site-wide daily budget so a traffic spike can't run up the Gemini bill.
 
-**Security and SEO.** Strict security headers (CSP, HSTS, frame and referrer policies), no `dangerouslySetInnerHTML` for user or AI content, Recipe and Breadcrumb structured data, canonical URLs, a sitemap of every recipe, cuisine and course page, and an Open Graph image.
+**Database.** Postgres only holds rate limit counts, and the app makes its one table itself. Changes that should be run by hand are in `db/migrations`, each marked with whether it has been applied.
+
+**Security and SEO.** Strict security headers (CSP, HSTS, frame and referrer policies), no `dangerouslySetInnerHTML` for user or AI content, Recipe, Breadcrumb and WebSite structured data, canonical URLs, a sharing card for each page, a sitemap of every recipe, cuisine and course page, and an Open Graph image.
 
 ## Run it locally
 
@@ -102,7 +105,9 @@ BITEBOX_SAMPLE_DATA=1 BITEBOX_AI_MOCK=1 npm run build
 npx playwright test                                   # browser tests, desktop and phone
 ```
 
-The browser tests cover search, "what I have", scaling, swaps, the kitchen helper, saving, AI recipes, timers and cooking progress across pages, slow and lost connections, the importer's address checks, themes, accessibility (axe, light and dark) on every page, phone layouts, security headers, structured data and the AI endpoints' input checks.
+The browser tests start the built site on port 3100. If something else uses that port, choose another: `E2E_PORT=3107 npx playwright test`. Each test visits as its own visitor, so tests don't use up each other's rate limits.
+
+The browser tests cover search, "what I have", scaling, swaps, the kitchen helper, saving, AI recipes, timers and cooking progress across pages, slow and lost connections, damaged or full browser storage, backups, the Back button, tap target sizes, the importer's address checks, themes, accessibility (axe, light and dark) on every page, phone layouts, security headers, structured data and the AI endpoints' input checks.
 
 ## Before making money from it
 
