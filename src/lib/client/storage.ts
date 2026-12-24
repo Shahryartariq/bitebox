@@ -82,7 +82,7 @@ export interface SavedRecipe {
 }
 
 const EMPTY_SAVED: SavedRecipe[] = [];
-const SAVED_MAX = 500;
+export const SAVED_MAX = 500;
 const EMPTY_PANTRY: string[] = [];
 
 export function useSaved() {
@@ -161,7 +161,7 @@ export interface ListItem {
 }
 
 const EMPTY_LIST: ListItem[] = [];
-const LIST_MAX = 300;
+export const LIST_MAX = 300;
 
 export function useShoppingList() {
   const [items, setList] = useStored<ListItem[]>(LIST_KEY, EMPTY_LIST);
@@ -256,7 +256,7 @@ export function useRecent() {
   return { recent, clear };
 }
 
-type Notes = Record<string, { text: string; updatedAt: number }>;
+export type Notes = Record<string, { text: string; updatedAt: number }>;
 const EMPTY_NOTES: Notes = {};
 const NOTE_MAX = 1000;
 
@@ -275,7 +275,7 @@ export function useNotes() {
   return { notes, setNote };
 }
 
-type Cooked = Record<string, { count: number; last: number }>;
+export type Cooked = Record<string, { count: number; last: number }>;
 const EMPTY_COOKED: Cooked = {};
 
 export function useCooked() {
@@ -303,7 +303,7 @@ export function useCooked() {
 }
 
 export const AI_KEY = "bitebox:ai";
-const AI_MAX = 20;
+export const AI_MAX = 20;
 
 /** An AI recipe this browser asked for. Kept so that coming back shows the same recipe, not a new one. */
 export interface KeptAiRecipe {

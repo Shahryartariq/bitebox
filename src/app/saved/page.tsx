@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Backup } from "@/components/backup";
 import { RecentRow } from "@/components/recent-row";
 import { SavedList } from "@/components/saved-list";
 
@@ -14,6 +15,7 @@ export default function SavedPage() {
       <p className="mt-3 max-w-prose text-muted">Saved in this browser. No account needed.</p>
       <SavedList />
       <RecentRow className="mt-16" />
+      <Backup />
     </div>
   );
 }
