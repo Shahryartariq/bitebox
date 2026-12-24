@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Privacy",
   description: "What Bitebox stores, what it sends to AI, and which third parties are involved.",
-  alternates: { canonical: "/privacy" },
-};
+  path: "/privacy",
+});
 
 const analytics = Boolean(process.env.NEXT_PUBLIC_GA_ID);
 const ads = Boolean(process.env.NEXT_PUBLIC_ADSENSE_CLIENT);

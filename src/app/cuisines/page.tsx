@@ -1,15 +1,15 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { countCuisines, getCuisines, getLocalCatalog } from "@/lib/mealdb";
+import { pageMetadata } from "@/lib/page-metadata";
 import { retrySoon } from "@/lib/retry-soon";
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Recipes by cuisine",
   description: "Browse recipes from dozens of countries, from Indian curries to Italian pasta and Japanese teriyaki.",
-  alternates: { canonical: "/cuisines" },
-};
+  path: "/cuisines",
+});
 
 export default async function CuisinesPage() {
   const all = await getCuisines().catch(async (error: unknown) => {
