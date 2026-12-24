@@ -20,13 +20,15 @@ const UNICODE_FRACTIONS: Record<string, number> = {
 };
 const FRACTION_CHARS = Object.keys(UNICODE_FRACTIONS).join("");
 
-// One number: "1/2", "1", "1.5", "1,5", "½", "1½", "1 1/2", "1 ½" (plain fractions first so "3/4" isn't read as 3).
-const NUMBER = `(?:\\d+\\/\\d+|\\d+(?:[.,]\\d+)?(?:\\s*[${FRACTION_CHARS}]|\\s+\\d+\\/\\d+)?|[${FRACTION_CHARS}])`;
+// One number: "1/2", "1,000", "1", "1.5", "1,5", "½", "1½", "1 1/2", "1 ½", "1 and 1/2" (plain fractions first so "3/4" isn't read as 3).
+const NUMBER = `(?:\\d+\\/\\d+|\\d{1,3}(?:,\\d{3})+(?!\\d)|\\d+(?:[.,]\\d+)?(?:\\s*[${FRACTION_CHARS}]|\\s+(?:and\\s+)?(?:\\d+\\/\\d+|[${FRACTION_CHARS}]))?|[${FRACTION_CHARS}])`;
 // A quantity: one number, a mixed number written with a dash ("2-1/2", "1-⅓"), or a range ("2-3", "2 to 3").
 const QUANTITY = new RegExp(`^\\s*(${NUMBER})(?:\\s*(?:-|–|to)\\s*(${NUMBER}))?`, "i");
 
 export function parseNumber(raw: string): number | undefined {
-  const s = raw.trim().replace(",", ".");
+  const typed = raw.trim().replace(/\s+and\s+/i, " ");
+  // "1,000" is a thousand; "1,5" is one and a half.
+  const s = /^\d{1,3}(?:,\d{3})+$/.test(typed) ? typed.replaceAll(",", "") : typed.replace(",", ".");
   const plain = /^(\d+)\/(\d+)$/.exec(s);
   if (plain) return Number(plain[2]) ? Number(plain[1]) / Number(plain[2]) : undefined;
   let total = 0;
@@ -114,22 +116,53 @@ export function formatNumber(n: number): string {
 const ZEST_OR_JUICE =
   /^\s*(?:(?:finely|freshly)\s+)?(?:grated\s+|squeezed\s+)?(?:zest|juice|rind)(?:\s+and\s+(?:zest|juice))?\s+of\s+/i;
 
+const ABOUT = /^\s*(?:about|around|approx(?:\.|imately)?|roughly|at least|up to|~)\s*/i;
+const WEIGHT_OR_VOLUME =
+  "(?:cups?|tablespoons?|tbsps?|teaspoons?|tsps?|grams?|g|kg|kilograms?|ml|millilit(?:re|er)s?|l|lit(?:re|er)s?|oz|ounces?|fl\\.? ?oz|lbs?|pounds?|pints?|quarts?)(?![a-z])";
+/** Units that are an amount in themselves, so a weight in brackets after them is the same amount again. */
+const AMOUNT_UNIT = new RegExp(
+  `^(\\s*(?:${WEIGHT_OR_VOLUME}|(?:rashers?|slices?|sticks?|cloves?|handfuls?|pieces?)(?![a-z]))\\.?\\s*)\\(([^)]*)\\)`,
+  "i",
+);
+const EQUIVALENT = new RegExp(`(${NUMBER})(?:\\s*(?:-|–|to)\\s*(${NUMBER}))?(\\s*${WEIGHT_OR_VOLUME})`, "gi");
+const SECOND_AMOUNT = new RegExp(`^(\\s*${WEIGHT_OR_VOLUME}\\.?\\s*/\\s*)(?=${NUMBER})`, "i");
+const POUNDS_OUNCES = new RegExp(
+  `^\\s*(${NUMBER})\\s*(?:lbs?|pounds?)\\.?\\s+(${NUMBER})\\s*(?:oz|ounces?)(?![a-z])`,
+  "i",
+);
+
 /**
- * Scale the amount in a measure. Only the leading quantity is scaled (and a second
- * weight after a slash, as in "175g/6oz"); package sizes like "1 (400g) tin" keep their size.
+ * Scale the amount in a measure, and the same amount given again after a slash ("175g/6oz") or in
+ * brackets ("3 cups (600 g)"). Package sizes like "1 (400g) tin" keep their size.
  */
 export function scaleMeasure(measure: string, factor: number): string {
   if (factor === 1 || !measure.trim()) return measure;
-  const lead = ZEST_OR_JUICE.exec(measure)?.[0];
+  const lead = ZEST_OR_JUICE.exec(measure)?.[0] ?? ABOUT.exec(measure)?.[0];
   if (lead) return `${lead}${scaleMeasure(measure.slice(lead.length), factor)}`;
+  const imperial = POUNDS_OUNCES.exec(measure);
+  if (imperial) {
+    const total = ((parseNumber(imperial[1]!) ?? 0) * 16 + (parseNumber(imperial[2]!) ?? 0)) * factor;
+    const pounds = Math.floor(total / 16);
+    const ounces = total - pounds * 16;
+    const parts = [pounds ? `${pounds}lb` : "", ounces ? `${formatNumber(ounces)} oz` : ""].filter(Boolean);
+    return `${parts.join(" ")}${measure.slice(imperial[0].length)}`;
+  }
   const parsed = parseQuantity(measure);
   if (!parsed) return measure;
   const low = formatNumber(parsed.low * factor);
   const high = parsed.high !== undefined ? `–${formatNumber(parsed.high * factor)}` : "";
   let rest = parsed.rest;
-  const dual = /^(\s*[a-z]+\s*\/\s*)(\d+(?:\.\d+)?)/i.exec(rest);
-  if (dual && dual[2]) {
-    rest = `${dual[1]}${formatNumber(Number(dual[2]) * factor)}${rest.slice(dual[0].length)}`;
+  const second = SECOND_AMOUNT.exec(rest)?.[0];
+  const bracket = AMOUNT_UNIT.exec(rest);
+  if (second) {
+    rest = `${second}${scaleMeasure(rest.slice(second.length), factor)}`;
+  } else if (bracket && !/\beach\b/i.test(bracket[2]!)) {
+    const same = bracket[2]!.replace(EQUIVALENT, (whole, from: string, to: string | undefined, unit: string) => {
+      const numbers = [from, to].filter((n) => n !== undefined).map(parseNumber);
+      if (numbers.some((n) => n === undefined)) return whole;
+      return `${numbers.map((n) => formatNumber(n! * factor)).join("–")}${unit}`;
+    });
+    rest = `${bracket[1]}(${same})${rest.slice(bracket[0].length)}`;
   }
   return `${low}${high}${rest}`;
 }
@@ -215,6 +248,12 @@ export function parseIngredientLine(line: string): Ingredient {
   if (unit) {
     measure += unit[0];
     rest = rest.slice(unit[0].length);
+    // "3 cups (600 g) flour": the bracket is part of the amount.
+    const same = /^\s*\([^)]*\)/.exec(rest)?.[0];
+    if (same && same.search(EQUIVALENT) >= 0) {
+      measure += same;
+      rest = rest.slice(same.length);
+    }
   }
   rest = rest.replace(/^\s*of\s+/i, "").trim();
   return { measure: measure.trim(), name: rest || measure.trim() };
