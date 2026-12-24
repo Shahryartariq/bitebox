@@ -20,7 +20,7 @@ export function unsplashCredit(username: string) {
 export function isoDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return `PT${h ? `${h}H` : ""}${m ? `${m}M` : ""}` || "PT0M";
+  return `PT${h ? `${h}H` : ""}${m || !h ? `${m}M` : ""}`;
 }
 
 export const LOCAL_CUISINE = "Pakistan";

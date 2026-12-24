@@ -86,5 +86,7 @@ describe("photo and time helpers", () => {
     expect(formatMinutes(60)).toBe("1 hr");
     expect(isoDuration(90)).toBe("PT1H30M");
     expect(isoDuration(15)).toBe("PT15M");
+    expect(isoDuration(60)).toBe("PT1H");
+    expect(isoDuration(0)).toBe("PT0M");
   });
 });

@@ -85,7 +85,7 @@ export function SavedList() {
               </div>
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg">
-                  <Link href={item.href} className="hover:underline">
+                  <Link href={item.href} className="inline-block py-0.5 hover:underline">
                     {item.title}
                   </Link>
                 </h2>
@@ -106,7 +106,7 @@ export function SavedList() {
                     remove(item.key);
                   }}
                   aria-label={`Remove ${item.title}`}
-                  className="mt-1 text-sm font-semibold text-muted underline hover:text-brand"
+                  className="mt-1 py-1 text-sm font-semibold text-muted underline hover:text-brand"
                 >
                   Remove
                 </button>

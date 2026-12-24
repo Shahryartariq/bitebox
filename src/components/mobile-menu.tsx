@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { activeLink, type NavLink } from "@/lib/nav";
 
 /**
  * The phone menu. It's a <details> element, so it opens without JavaScript; the script closes it
  * after a link is followed (the header stays on screen between pages), on Escape, and on a tap
  * outside it.
  */
-export function MobileMenu({ links }: { links: Array<{ href: string; label: string }> }) {
+export function MobileMenu({ links }: { links: NavLink[] }) {
   const ref = useRef<HTMLDetailsElement>(null);
   const pathname = usePathname();
+  const active = activeLink(pathname);
 
   useEffect(() => {
     if (ref.current) ref.current.open = false;
@@ -56,7 +58,7 @@ export function MobileMenu({ links }: { links: Array<{ href: string; label: stri
             onClick={() => {
               if (ref.current) ref.current.open = false;
             }}
-            aria-current={pathname === link.href ? "page" : undefined}
+            aria-current={active === link.href ? "page" : undefined}
             className="block rounded-xl px-4 py-3 font-semibold hover:bg-surface-3 aria-[current=page]:text-brand"
           >
             {link.label}

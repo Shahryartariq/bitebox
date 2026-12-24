@@ -530,7 +530,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                         const ticked = e.target.checked;
                         update((s) => ({ ticks: { ...s.ticks, [i]: ticked } }));
                       }}
-                      className="size-5 shrink-0 accent-[var(--basil)]"
+                      className="size-6 shrink-0 accent-[var(--basil)]"
                     />
                     <label
                       htmlFor={id}

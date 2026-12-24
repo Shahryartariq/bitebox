@@ -238,7 +238,7 @@ export function CookMode({
             // Scrollable, so keyboard users can reach it even when a step has no buttons.
             tabIndex={0}
             // Up and down scroll as usual; the browser leaves sideways swipes to the handlers below.
-            className="flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto px-5 py-6 sm:px-8"
+            className="flex-1 touch-pan-y touch-pinch-zoom overflow-y-auto overscroll-contain px-5 py-6 sm:px-8"
             onPointerCancel={() => {
               swipeRef.current = null;
             }}

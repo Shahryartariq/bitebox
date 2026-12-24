@@ -20,17 +20,17 @@ export function SiteFooter() {
           . Imported recipes belong to their publishers and link back to them. AI answers can be wrong, so use your
           judgement, especially with allergies.
         </p>
-        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-2 font-medium">
-          <Link href="/cuisines" className="hover:text-ink">
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-5 gap-y-1 font-medium">
+          <Link href="/cuisines" className="py-1 hover:text-ink">
             Cuisines
           </Link>
-          <Link href="/about" className="hover:text-ink">
+          <Link href="/about" className="py-1 hover:text-ink">
             About
           </Link>
-          <Link href="/privacy" className="hover:text-ink">
+          <Link href="/privacy" className="py-1 hover:text-ink">
             Privacy
           </Link>
-          <a href="https://github.com/Shahryartariq/bitebox" className="hover:text-ink" rel="noopener">
+          <a href="https://github.com/Shahryartariq/bitebox" className="py-1 hover:text-ink" rel="noopener">
             Source code
           </a>
         </nav>

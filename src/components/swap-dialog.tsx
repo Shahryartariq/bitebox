@@ -75,7 +75,7 @@ export function SwapDialog({
         if (e.target === dialogRef.current) dialogRef.current?.close();
       }}
       aria-labelledby="swap-title"
-      className="m-auto w-[min(36rem,calc(100vw-2rem))] max-h-[85dvh] rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50"
+      className="m-auto w-[min(36rem,calc(100vw-2rem))] max-h-[85dvh] overscroll-contain rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/50"
     >
       {ingredient ? (
         <div className="p-5 sm:p-7">

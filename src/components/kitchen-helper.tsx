@@ -241,7 +241,7 @@ export function AskSheet({
       className="sheet m-0 mt-auto w-full max-w-none rounded-t-3xl border border-line bg-surface-2 p-0 text-ink shadow-2xl backdrop:bg-black/50 sm:m-auto sm:w-[min(40rem,calc(100vw-2rem))] sm:rounded-3xl"
     >
       {open ? (
-        <div className="max-h-[85dvh] overflow-y-auto p-5 sm:p-7">
+        <div className="max-h-[85dvh] overflow-y-auto overscroll-contain p-5 sm:p-7">
           <div className="flex items-start gap-4">
             <div className="flex-1">
               <h2 id="sheet-title" className="text-2xl">
