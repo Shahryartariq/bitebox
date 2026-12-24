@@ -7,6 +7,7 @@ const chrome = process.env.PW_CHROME ? { launchOptions: { executablePath: proces
 
 export default defineConfig({
   testDir: "tests/e2e",
+  globalSetup: "./tests/e2e/warm-up.ts",
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,

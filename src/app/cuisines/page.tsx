@@ -12,18 +12,17 @@ export const metadata: Metadata = {
 };
 
 export default async function CuisinesPage() {
-  let failed = false;
-  const cuisines = await getCuisines().catch(async (error: unknown) => {
+  const all = await getCuisines().catch(async (error: unknown) => {
     console.error("[cuisines] recipe library unavailable", error);
-    failed = true;
     await retrySoon();
-    return countCuisines(getLocalCatalog().records);
+    return null;
   });
+  const cuisines = all ?? countCuisines(getLocalCatalog().records);
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
       <h1 className="text-4xl sm:text-5xl">Recipes by cuisine</h1>
       <p className="mt-3 max-w-prose text-muted">
-        {failed
+        {!all
           ? "The world recipe library isn't answering right now, so only our Pakistani recipes are listed. Try again in a few minutes."
           : `${cuisines.length} cuisines, sorted by how many recipes each has.`}
       </p>
