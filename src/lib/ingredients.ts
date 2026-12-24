@@ -1,4 +1,5 @@
-import { normalize, singular } from "./text";
+import { INGREDIENT_SPELLINGS } from "./spelling";
+import { normalize, respell } from "./text";
 import type { Ingredient } from "./types";
 
 const UNICODE_FRACTIONS: Record<string, number> = {
@@ -336,76 +337,12 @@ export function splitSteps(instructions: string): string[] {
   return merged;
 }
 
-const SYNONYMS: Record<string, string> = {
-  chilli: "chili",
-  chile: "chili",
-  chillies: "chili",
-  chilies: "chili",
-  yoghurt: "yogurt",
-  eggplant: "aubergine",
-  brinjal: "aubergine",
-  baingan: "aubergine",
-  cilantro: "coriander",
-  zucchini: "courgette",
-  shrimp: "prawn",
-  scallion: "spring onion",
-  capsicum: "pepper",
-  garbanzo: "chickpea",
+const PANTRY_SPELLINGS: Record<string, string> = {
+  ...INGREDIENT_SPELLINGS,
   mince: "minced",
   ground: "minced",
-  aloo: "potato",
-  gobi: "cauliflower",
-  murgh: "chicken",
-  dahi: "yogurt",
-  pyaz: "onion",
-  lehsan: "garlic",
-  // More Roman Urdu, for "Use what I have" and the shopping list.
-  alu: "potato",
-  piyaz: "onion",
-  pyaaz: "onion",
-  tamatar: "tomato",
-  adrak: "ginger",
-  lehsun: "garlic",
-  lahsan: "garlic",
-  dhaniya: "coriander",
-  dhania: "coriander",
-  haldi: "turmeric",
-  mirch: "chili",
-  mirchi: "chili",
-  anda: "egg",
-  anday: "egg",
-  ande: "egg",
-  palak: "spinach",
-  gobhi: "cauliflower",
-  matar: "pea",
-  mattar: "pea",
-  gajar: "carrot",
-  bhindi: "okra",
-  machli: "fish",
-  machhli: "fish",
-  jhinga: "prawn",
-  namak: "salt",
-  cheeni: "sugar",
-  doodh: "milk",
-  makhan: "butter",
-  zeera: "cumin",
-  jeera: "cumin",
-  elaichi: "cardamom",
-  darchini: "cinnamon",
-  methi: "fenugreek",
-  saunf: "fennel",
-  imli: "tamarind",
-  chawal: "rice",
-  chana: "chickpea",
-  mutton: "lamb",
-  gosht: "lamb",
   keema: "minced beef",
   qeema: "minced beef",
-  pudina: "mint",
-  podina: "mint",
-  nimbu: "lemon",
-  kaddu: "pumpkin",
-  shaljam: "turnip",
 };
 
 /** Words that describe an ingredient but don't change what it is. */
@@ -469,9 +406,7 @@ export function ingredientWords(name: string): string[] {
   return normalize(name.replace(/\([^)]*\)/g, " "))
     .split(" ")
     .filter(Boolean)
-    .map((w) => SYNONYMS[w] ?? w)
-    .flatMap((w) => w.split(" "))
-    .map(singular);
+    .flatMap((w) => respell(w, PANTRY_SPELLINGS).split(" "));
 }
 
 /**
@@ -501,15 +436,43 @@ const PRODUCT_WORDS = new Set([
   "jam",
 ]);
 
+const MEAT = ["beef", "lamb", "goat", "pork", "chicken", "turkey", "veal", "meat"];
+
+/** What matching needs to know about one ingredient, worked out once. */
+export interface IngredientFacts {
+  name: string;
+  words: Set<string>;
+  /** Product words in the name ("stock" in "chicken stock"). */
+  products: string[];
+  /** Water, salt, pepper or cooking oil: never "still to buy". */
+  assumed: boolean;
+}
+
+export function ingredientFacts(name: string): IngredientFacts {
+  const words = ingredientWords(name);
+  return {
+    name,
+    words: new Set(words),
+    products: words.filter((w) => PRODUCT_WORDS.has(w)),
+    assumed: areFree(words) || areBasic(words),
+  };
+}
+
+/** Returns a check for whether a pantry item ("chicken") covers a recipe ingredient ("chicken breasts"). */
+export function pantryMatcher(pantryItem: string): (ingredient: IngredientFacts) => boolean {
+  const said = ingredientWords(pantryItem);
+  const want = [...new Set(said.filter((w) => !DESCRIPTORS.has(w)))];
+  if (!want.length) {
+    // "Mince" on its own is any minced meat.
+    if (!said.includes("minced")) return () => false;
+    return ({ words }) => words.has("minced") && MEAT.some((m) => words.has(m));
+  }
+  return ({ words, products }) => want.every((w) => words.has(w)) && products.every((w) => want.includes(w));
+}
+
 /** Does a pantry item ("chicken") cover a recipe ingredient ("chicken breasts")? */
 export function pantryCovers(pantryItem: string, ingredientName: string): boolean {
-  const want = ingredientWords(pantryItem).filter((w) => !DESCRIPTORS.has(w));
-  if (!want.length) return false;
-  const words = ingredientWords(ingredientName);
-  const have = new Set(words);
-  if (!want.every((w) => have.has(w))) return false;
-  const wanted = new Set(want);
-  return !words.some((w) => PRODUCT_WORDS.has(w) && !wanted.has(w));
+  return pantryMatcher(pantryItem)(ingredientFacts(ingredientName));
 }
 
 const BASIC_WORDS = new Set([
@@ -536,7 +499,11 @@ const BASIC_WORDS = new Set([
 
 /** Salt, pepper, cooking oil and water: most kitchens have them, so they're never "still to buy". */
 export function isBasicIngredient(name: string): boolean {
-  const words = ingredientWords(name).filter((w) => !DESCRIPTORS.has(w));
+  return areBasic(ingredientWords(name));
+}
+
+function areBasic(all: string[]): boolean {
+  const words = all.filter((w) => !DESCRIPTORS.has(w));
   return (
     words.length > 0 &&
     words.every((w) => BASIC_WORDS.has(w)) &&
@@ -546,22 +513,10 @@ export function isBasicIngredient(name: string): boolean {
 
 /** Ingredients nobody needs to shop for. */
 export function isFreeIngredient(name: string): boolean {
-  const words = ingredientWords(name).filter((w) => !DESCRIPTORS.has(w));
+  return areFree(ingredientWords(name));
+}
+
+function areFree(all: string[]): boolean {
+  const words = all.filter((w) => !DESCRIPTORS.has(w));
   return words.length > 0 && words.every((w) => w === "water" || w === "ice" || w === "boiling");
-}
-
-export interface PantryCoverage {
-  have: string[];
-  missing: string[];
-}
-
-export function coverage(ingredients: Ingredient[], pantry: string[]): PantryCoverage {
-  const have: string[] = [];
-  const missing: string[] = [];
-  for (const ingredient of ingredients) {
-    if (isFreeIngredient(ingredient.name)) continue;
-    if (pantry.some((p) => pantryCovers(p, ingredient.name))) have.push(ingredient.name);
-    else missing.push(ingredient.name);
-  }
-  return { have, missing };
 }

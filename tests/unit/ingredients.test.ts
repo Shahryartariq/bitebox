@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  coverage,
   formatNumber,
   isFreeIngredient,
   pantryCovers,
@@ -9,6 +8,8 @@ import {
   scaleMeasure,
   splitSteps,
 } from "@/lib/ingredients";
+import { toRecord } from "@/lib/mealdb-map";
+import { matchPantry } from "@/lib/search";
 
 describe("parseQuantity", () => {
   it.each([
@@ -142,15 +143,17 @@ describe("pantry matching", () => {
     expect(isFreeIngredient("rose water syrup")).toBe(false);
   });
   it("counts what you have and what's missing", () => {
-    const result = coverage(
-      [
-        { measure: "2", name: "chicken breasts" },
-        { measure: "1/2 cup", name: "water" },
-        { measure: "3 cups", name: "brown rice" },
-        { measure: "1 tsp", name: "ground ginger" },
-      ],
-      ["chicken", "rice"],
-    );
-    expect(result).toEqual({ have: ["chicken breasts", "brown rice"], missing: ["ground ginger"] });
+    // The page uses matchPantry; coverage() did the same job and was only used here.
+    const record = toRecord({
+      idMeal: "1",
+      strMeal: "Ginger chicken",
+      strIngredient1: "chicken breasts",
+      strIngredient2: "water",
+      strIngredient3: "brown rice",
+      strIngredient4: "ground ginger",
+    });
+    const [hit] = matchPantry([record], ["chicken", "rice"]);
+    expect(hit?.have).toEqual(["chicken breasts", "brown rice"]);
+    expect(hit?.missing).toEqual(["ground ginger"]);
   });
 });

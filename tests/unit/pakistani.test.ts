@@ -2,9 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { PAKISTANI_RECIPES } from "@/data/pakistani";
 import { recipeRef } from "@/lib/ai/schemas";
-import { formatMinutes, isoDuration, localRawMeals, localRecipe } from "@/lib/local-recipes";
+import { isoDuration, localRawMeals, localRecipe } from "@/lib/local-recipes";
 import { idFromSlug, mealSlug, sizedImage, toRecord, type RawMeal } from "@/lib/mealdb-map";
 import { matchPantry, searchMeals } from "@/lib/search";
+import { formatMinutes } from "@/lib/text";
 
 const CATEGORIES = ["Beef", "Breakfast", "Chicken", "Dessert", "Goat", "Lamb", "Starter", "Vegetarian", "Side"];
 
