@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CookingInput, RecipeRef, SubstituteResult } from "@/lib/ai/schemas";
 import { AiError, fetchSubstitutes } from "@/lib/client/ai";
+import { type ChosenSwap, hasAmount, isLeftOut } from "@/lib/swaps";
 import type { Ingredient } from "@/lib/types";
 
 type State =
@@ -16,12 +17,6 @@ const FIT_LABEL: Record<SubstituteResult["options"][number]["fit"], string> = {
   good: "Works well",
   "in a pinch": "In a pinch",
 };
-
-/** The swap the cook picked: what to use and how much. */
-export interface ChosenSwap {
-  swap: string;
-  amount: string;
-}
 
 export function SwapDialog({
   recipe,
@@ -135,7 +130,7 @@ export function SwapDialog({
                           {FIT_LABEL[option.fit]}
                         </span>
                       </div>
-                      <p className="mt-1 font-semibold">{option.amount}</p>
+                      {hasAmount(option) ? <p className="mt-1 font-semibold">{option.amount}</p> : null}
                       <p className="mt-1 text-[0.95rem]">{option.how}</p>
                       <p className="mt-1 text-sm text-muted">{option.effect}</p>
                       {onUse ? (
@@ -143,9 +138,9 @@ export function SwapDialog({
                           type="button"
                           onClick={() => onUse({ swap: option.swap, amount: option.amount })}
                           className="btn btn-quiet btn-sm mt-3"
-                          aria-label={`Use ${option.swap} instead`}
+                          aria-label={isLeftOut(option) ? undefined : `Use ${option.swap} instead`}
                         >
-                          Use this
+                          {isLeftOut(option) ? "Leave it out" : "Use this"}
                         </button>
                       ) : null}
                     </li>

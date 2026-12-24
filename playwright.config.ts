@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 3100;
+// Set E2E_PORT when another program already uses 3100 (its answers would be tested instead).
+const PORT = Number(process.env.E2E_PORT) || 3100;
 // Set PW_CHROME to a Chrome binary to use an installed browser instead of Playwright's download.
 const chrome = process.env.PW_CHROME ? { launchOptions: { executablePath: process.env.PW_CHROME } } : {};
 

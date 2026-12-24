@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { COOK_HASH, openCookFor, useCookOpen } from "@/lib/client/cook-hash";
+import { openCookFor, useLayer } from "@/lib/client/layers";
 import { type CookTimer, RING_FOR, ring, tickTimers, unlockAudio, useTimers } from "@/lib/client/timers";
 import { formatClock, formatSpan } from "@/lib/cook";
 
@@ -84,7 +84,7 @@ export function TimerAnnouncer({ timers, now }: { timers: CookTimer[]; now: numb
 export function TimerBar() {
   const router = useRouter();
   const { timers } = useTimers();
-  const cookOpen = useCookOpen();
+  const cookOpen = useLayer("cook");
   const active = timers.length > 0;
   const now = useNow(active);
   const lastRing = useRef(0);
@@ -127,7 +127,7 @@ export function TimerBar() {
             <button
               type="button"
               onClick={() => {
-                if (!openCookFor(recipe.href)) router.push(`${recipe.href}${COOK_HASH}`);
+                if (!openCookFor(recipe.href)) router.push(`${recipe.href}#cook`);
               }}
               className="btn btn-primary btn-sm shrink-0"
             >

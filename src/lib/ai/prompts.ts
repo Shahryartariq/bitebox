@@ -1,4 +1,5 @@
 import { scaleMeasure } from "../ingredients";
+import { LEFT_OUT } from "../swaps";
 import type { Recipe } from "../types";
 import type { CookingInput } from "./schemas";
 
@@ -50,6 +51,7 @@ export function recipeContext(recipe: Recipe, cooking?: CookingInput): string {
     ...recipe.ingredients.map((i) => {
       const line = [scaleMeasure(i.measure, scale), i.name].filter(Boolean).join(" ");
       const swap = swaps.get(i.name.toLowerCase());
+      if (swap === LEFT_OUT) return `- (left out by the cook: ${line})`;
       return swap ? `- ${swap} (the cook is using this instead of ${line})` : `- ${line}`;
     }),
     "Method:",

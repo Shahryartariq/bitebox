@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Scale } from "@/lib/ai/quick-asks";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
-import { closeCook, COOK_HASH, openCook, setRecipeOnPage, useCookOpen } from "@/lib/client/cook-hash";
+import { closeLayer, openLayer, setRecipeOnPage, useLayer } from "@/lib/client/layers";
 import {
   forgetOldSessions,
   recipeKey,
@@ -20,12 +20,13 @@ import { ingredientsForSteps } from "@/lib/cook";
 import { responsiveImage } from "@/lib/images";
 import { isBasicIngredient, isFreeIngredient, mentionsAmount, pantryCovers, scaleMeasure } from "@/lib/ingredients";
 import { shoppingText } from "@/lib/shopping";
+import { isLeftOut, LEFT_OUT, swapItem, swapText } from "@/lib/swaps";
 import { hostname, slugify } from "@/lib/text";
 import type { Ingredient, Recipe } from "@/lib/types";
 import { AdSlot } from "./ad-slot";
 import { CookMode } from "./cook-mode";
 import { AskSheet, KitchenHelper, useKitchenHelper } from "./kitchen-helper";
-import { type ChosenSwap, SwapDialog } from "./swap-dialog";
+import { SwapDialog } from "./swap-dialog";
 
 const SCALES: Array<{ value: Scale; label: string }> = [
   { value: 0.5, label: "Half" },
@@ -33,23 +34,6 @@ const SCALES: Array<{ value: Scale; label: string }> = [
   { value: 2, label: "Double" },
   { value: 3, label: "Triple" },
 ];
-
-/** A swap the cook applied, remembered with the amount setting it was suggested for. */
-interface AppliedSwap extends ChosenSwap {
-  scale: Scale;
-}
-
-/** The swap's amount, following any later change to Half/Double/Triple. */
-function swapText(swap: AppliedSwap, scale: Scale): string {
-  const amount = swap.scale === scale ? swap.amount : scaleMeasure(swap.amount, scale / swap.scale);
-  // The amount usually names the swap ("⅓ cup melted butter"); add the name when it doesn't.
-  const said = amount.toLowerCase();
-  const named = swap.swap
-    .toLowerCase()
-    .split(/[^a-z]+/)
-    .some((word) => word.length >= 4 && said.includes(word));
-  return named ? amount : `${amount} ${swap.swap}`.trim();
-}
 
 function toRef(recipe: Recipe): RecipeRef {
   const source = recipe.source;
@@ -151,8 +135,9 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const [shareNote, setShareNote] = useState("");
   /** Phones show ingredients or method; wider screens show both side by side. */
   const [panel, setPanel] = useState<"ingredients" | "method">("ingredients");
-  const [askOpen, setAskOpen] = useState(false);
-  const cookOpen = useCookOpen() && recipe.steps.length > 0;
+  const askOpen = useLayer("ask");
+  const swapOpen = useLayer("swap");
+  const cookOpen = useLayer("cook") && recipe.steps.length > 0;
   const switchRef = useRef<HTMLDivElement>(null);
 
   const fromPantry = useMemo(
@@ -177,6 +162,9 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   }, [key, recipe.title, recipe.image, href]);
 
   useEffect(forgetOldSessions, []);
+
+  // After a reload the page no longer knows which ingredient the swaps were for.
+  useEffect(() => closeLayer("swap"), []);
 
   useEffect(() => {
     setRecipeOnPage(href);
@@ -213,9 +201,14 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
       swaps: Object.entries(swaps)
         .map(([i, swap]) => {
           const ing = recipe.ingredients[Number(i)];
-          return ing ? { from: ing.name.slice(0, 160), to: swapText(swap, scale).slice(0, 160) } : null;
+          if (!ing) return null;
+          return {
+            from: ing.name.slice(0, 160),
+            to: isLeftOut(swap) ? LEFT_OUT : swapText(swap, scale).slice(0, 160),
+          };
         })
-        .filter((s): s is { from: string; to: string } => s !== null),
+        .filter((s): s is { from: string; to: string } => Boolean(s?.from && s.to))
+        .slice(0, 20),
     }),
     [scale, swaps, recipe.ingredients],
   );
@@ -226,7 +219,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     () =>
       recipe.ingredients.map((ing, i) => {
         const swap = swaps[i];
-        if (swap) return `${swapText(swap, scale)} (instead of ${ing.name})`;
+        if (swap) return swapItem(swap, ing, scale);
         return [scaleMeasure(ing.measure, scale), ing.name].filter(Boolean).join(" ");
       }),
     [recipe.ingredients, swaps, scale],
@@ -239,7 +232,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   function startCooking() {
     // Finished last time: begin again. Stopped halfway: carry on.
     if (!midway && page > 0) setPage(0);
-    openCook();
+    openLayer("cook");
   }
 
   function showPanel(next: "ingredients" | "method") {
@@ -259,7 +252,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   ].filter((f): f is NonNullable<typeof f> => f !== null);
 
   async function share() {
-    const url = window.location.href.replace(COOK_HASH, "");
+    const url = window.location.href.split("#")[0]!;
     const text = isAi ? recipeAsText(recipe, items) : "";
     try {
       if (navigator.share) {
@@ -394,7 +387,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
               </button>
               <button
                 type="button"
-                onClick={() => setAskOpen(true)}
+                onClick={() => openLayer("ask")}
                 className="btn btn-quiet hidden px-4 lg:inline-flex"
               >
                 <Icon name="spark" className="size-4 text-brand" />
@@ -435,7 +428,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
           ))}
           <button
             type="button"
-            onClick={() => setAskOpen(true)}
+            onClick={() => openLayer("ask")}
             className="flex items-center gap-1.5 rounded-full px-3 py-2.5 font-bold text-brand"
           >
             <Icon name="spark" className="size-4" />
@@ -543,7 +536,12 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                       htmlFor={id}
                       className={`flex-1 py-1 ${checked[i] && !swap ? "text-muted line-through" : ""}`}
                     >
-                      {swap ? (
+                      {swap && isLeftOut(swap) ? (
+                        <>
+                          <span className="font-bold">Left out:</span>{" "}
+                          <span className="text-muted">{[measure, ing.name].filter(Boolean).join(" ")}</span>
+                        </>
+                      ) : swap ? (
                         <>
                           <span className="font-bold">{swapText(swap, scale)}</span>{" "}
                           <span className="text-sm text-muted">
@@ -576,7 +574,10 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                     ) : checked[i] ? null : (
                       <button
                         type="button"
-                        onClick={() => setSwapFor({ index: i, ingredient: { ...ing, measure } })}
+                        onClick={() => {
+                          setSwapFor({ index: i, ingredient: { ...ing, measure } });
+                          openLayer("swap");
+                        }}
                         className="grid size-10 shrink-0 place-items-center rounded-full text-brand hover:bg-brand-soft"
                         aria-label={`Don't have ${ing.name}?`}
                         title="Don't have it? See what to use instead"
@@ -719,11 +720,11 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         <KitchenHelper helper={helper} title={recipe.title} />
       </div>
 
-      <AskSheet helper={helper} title={recipe.title} open={askOpen} onClose={() => setAskOpen(false)} />
+      <AskSheet helper={helper} title={recipe.title} open={askOpen} onClose={() => closeLayer("ask")} />
 
       <CookMode
         open={cookOpen}
-        onClose={closeCook}
+        onClose={() => closeLayer("cook")}
         title={recipe.title}
         href={href}
         steps={recipe.steps}
@@ -732,7 +733,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         amounts={amounts}
         page={page}
         onPage={setPage}
-        onAskAi={() => setAskOpen(true)}
+        onAskAi={() => openLayer("ask")}
         note={note}
         onNoteChange={(text) => setNote(key, text)}
         madeCount={made?.count ?? 0}
@@ -741,9 +742,9 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
 
       <SwapDialog
         recipe={ref}
-        ingredient={swapFor?.ingredient ?? null}
+        ingredient={swapOpen ? (swapFor?.ingredient ?? null) : null}
         cooking={cooking}
-        onClose={() => setSwapFor(null)}
+        onClose={() => closeLayer("swap")}
         onUse={(choice) => {
           if (!swapFor) return;
           const index = swapFor.index;
@@ -753,7 +754,7 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
             delete ticks[index];
             return { swaps: { ...s.swaps, [index]: { ...choice, scale: s.scale } }, ticks };
           });
-          setSwapFor(null);
+          closeLayer("swap");
         }}
       />
     </article>
