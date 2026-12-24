@@ -29,14 +29,16 @@ export const IMAGE_PRESETS = {
     widths: [400, 600, 800],
     ratio: 3 / 4,
     mealdb: ["medium", "large", "original"],
-    sizes: "(min-width: 1024px) 280px, 46vw",
+    // Phones show cards at 46vw. Asking for a little less gets the 350px copy, still sharp at that
+    // size and a third of the bytes: 24 of these load on a search page.
+    sizes: "(min-width: 1024px) 280px, (min-width: 640px) 46vw, 32vw",
   },
   /** The big photo at the top of a recipe page. */
   hero: {
     widths: [640, 900, 1200],
     ratio: 3 / 4,
     mealdb: ["large", "original"],
-    sizes: "(min-width: 1152px) 540px, (min-width: 768px) 46vw, 92vw",
+    sizes: "(min-width: 1152px) 540px, (min-width: 768px) 46vw, 76vw",
   },
   /** Wide banners on listing pages. */
   banner: {
@@ -51,7 +53,7 @@ export const IMAGE_PRESETS = {
   collage: {
     widths: [300, 450, 600],
     mealdb: ["original"],
-    sizes: "(min-width: 1152px) 260px, (min-width: 1024px) 22vw, 46vw",
+    sizes: "(min-width: 1152px) 260px, (min-width: 1024px) 22vw, 31vw",
   },
   /** Small square thumbnails (saved recipes). */
   thumb: {
