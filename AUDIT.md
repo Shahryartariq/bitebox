@@ -52,6 +52,24 @@ Speed on an emulated phone (390 px wide, 4x slower CPU, 1.6 Mbps with 150 ms del
 
 The network delay of 150 ms is part of the server time. "Use what I have" with 20 ingredients took 1486 ms of CPU, 279 ms with 3.
 
+## Speed after the fixes
+
+The original and the new version, measured one after the other on the same busy computer, with the same phone settings as the baseline. The original's times differ a little from the baseline table because of the other work on the computer.
+
+| Page                              | Main content, before | Main content, after | Photos, before | Photos, after |
+| --------------------------------- | -------------------- | ------------------- | -------------- | ------------- |
+| `/`                               | 1.5 s                | 1.1 s               | 1522 KB        | 664 KB        |
+| `/search?q=chicken`               | 5.4 s                | 3.1 s               | 1012 KB        | 573 KB        |
+| `/search?have=chicken,rice,onion` | 3.2 s                | 1.5 s               | 893 KB         | 520 KB        |
+| `/recipe/pk-chicken-biryani`      | 2.6 s                | 2.5 s               | 289 KB         | 65 KB         |
+| `/cuisine/pakistan`               | 4.4 s                | 4.7 s               | 606 KB         | 468 KB        |
+
+- The Pakistani page downloads less, but its banner does not appear sooner: across three rounds it took 3.4 to 4.5 s before and 4.3 to 4.7 s after. The banner shares the slow connection with the scripts and the recipe photos.
+- The recipe page gains little in time; the saving there is data.
+- Scripts grew by 4 to 6 KB per page.
+- Matching "Use what I have" takes 3.4 ms of CPU with 3 ingredients (was 279 ms) and 8.8 ms with 20 (was 1486 ms), after preparing the library once, which takes 212 ms.
+- Lighthouse did not finish on this computer, so these come from a script that drives Chromium. They are not PageSpeed scores.
+
 ## Findings
 
 Status: **fixed** (with a test that failed first, unless noted), **deferred** or **won't fix** (with the reason).
@@ -107,13 +125,13 @@ No horizontal scrolling on 28 pages at 320, 360, 768 and 1280 px, one `h1` per p
 
 ### Performance
 
-| Id   | Severity | Where                                     | What is wrong                                                                                                                                                        | Intended fix                                            | Status |
-| ---- | -------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------ |
-| D-01 | High     | `src/lib/images.ts:28`, `recipe-card.tsx` | On search and listing pages the main photo appears after 4 to 6 seconds on slow 4G: many photos download at once, and TheMealDB cards take the 500 px copy.          | Smaller copies on phones; let the first photos go first | fixed  |
-| D-02 | Medium   | `src/app/page.tsx`, `site-header.tsx`     | Every page preloads the home page's big photos (about 110 KB) and the Pakistani banner because menu links are fetched ahead, and mostly never uses them.             | Don't send photo hints with pages fetched ahead         | fixed  |
-| D-03 | Low      | same as A-03 and A-15                     | See above.                                                                                                                                                           |                                                         | fixed  |
-| D-04 | Medium   | `src/lib/images.ts:28`                    | Found while measuring D-01: TheMealDB no longer shrinks "/medium" for photos uploaded since 2026 (196 of 790). They are 90 to 220 KB, while "/large" is 30 to 60 KB. | Use "/large" for those photos                           | fixed  |
-| D-05 | Medium   | `src/app/page.tsx:197`                    | The 14 small pictures under Browse by type are 56 to 128 KB PNGs, 1.1 MB together, shown at 44 px.                                                                   | Let Next make small copies, kept for a month            | fixed  |
+| Id   | Severity | Where                                     | What is wrong                                                                                                                                                        | Intended fix                                            | Status                                                               |
+| ---- | -------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------- |
+| D-01 | High     | `src/lib/images.ts:28`, `recipe-card.tsx` | On search and listing pages the main photo appears after 4 to 6 seconds on slow 4G: many photos download at once, and TheMealDB cards take the 500 px copy.          | Smaller copies on phones; let the first photos go first | fixed, except the banner on the Pakistani page (see the speed table) |
+| D-02 | Medium   | `src/app/page.tsx`, `site-header.tsx`     | Every page preloads the home page's big photos (about 110 KB) and the Pakistani banner because menu links are fetched ahead, and mostly never uses them.             | Don't send photo hints with pages fetched ahead         | fixed                                                                |
+| D-03 | Low      | same as A-03 and A-15                     | See above.                                                                                                                                                           |                                                         | fixed                                                                |
+| D-04 | Medium   | `src/lib/images.ts:28`                    | Found while measuring D-01: TheMealDB no longer shrinks "/medium" for photos uploaded since 2026 (196 of 790). They are 90 to 220 KB, while "/large" is 30 to 60 KB. | Use "/large" for those photos                           | fixed                                                                |
+| D-05 | Medium   | `src/app/page.tsx:197`                    | The 14 small pictures under Browse by type are 56 to 128 KB PNGs, 1.1 MB together, shown at 44 px.                                                                   | Let Next make small copies, kept for a month            | fixed                                                                |
 
 ### SEO
 
