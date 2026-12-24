@@ -18,6 +18,24 @@ export function isSameOrigin(request: Request): boolean {
   }
 }
 
+/** The body as text, or null when it's larger than `maxBytes`. Stops reading at the limit. */
+async function readText(request: Request, maxBytes: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks).toString("utf8");
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+}
+
 export async function readBody<S extends z.ZodType>(
   request: Request,
   schema: S,
@@ -26,13 +44,13 @@ export async function readBody<S extends z.ZodType>(
   if (!isSameOrigin(request)) return { ok: false, response: jsonError(403, "Requests must come from Bitebox.") };
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > maxBytes) return { ok: false, response: jsonError(413, "That request is too large.") };
-  let raw: string;
+  let raw: string | null;
   try {
-    raw = await request.text();
+    raw = await readText(request, maxBytes);
   } catch {
     return { ok: false, response: jsonError(400, "The request couldn't be read.") };
   }
-  if (raw.length > maxBytes) return { ok: false, response: jsonError(413, "That request is too large.") };
+  if (raw === null) return { ok: false, response: jsonError(413, "That request is too large.") };
   let json: unknown;
   try {
     json = JSON.parse(raw);
@@ -52,7 +70,7 @@ export function limitResponse(result: LimitResult & { reason?: "visitor" | "dail
   const message =
     result.reason === "daily"
       ? "The kitchen helper has answered as many questions as it can today. Please try again tomorrow."
-      : `You've asked a lot in a short time. Try again in ${retry < 90 ? `${retry} seconds` : `${Math.ceil(retry / 60)} minutes`}.`;
+      : `You've asked a lot in a short time. Try again in ${retry < 90 ? `${retry} ${retry === 1 ? "second" : "seconds"}` : `${Math.ceil(retry / 60)} minutes`}.`;
   return jsonError(429, message, { "retry-after": String(retry) });
 }
 
