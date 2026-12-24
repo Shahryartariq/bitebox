@@ -24,7 +24,7 @@ export default defineConfig({
     command: `npx next start -p ${PORT}`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 180_000,
     env: { BITEBOX_SAMPLE_DATA: "1", BITEBOX_AI_MOCK: "1" },
   },
 });
