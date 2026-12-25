@@ -1,6 +1,6 @@
 import { isoDuration } from "./local-recipes";
 import { sizedImage } from "./mealdb-map";
-import { absoluteUrl, SITE_NAME } from "./site";
+import { absoluteUrl, SITE_DESCRIPTION, SITE_NAME } from "./site";
 import type { Recipe } from "./types";
 
 /** schema.org Recipe data so search engines can show rich results. */
@@ -23,6 +23,31 @@ export function recipeJsonLd(recipe: Recipe, path: string) {
     totalTime: recipe.totalMinutes ? isoDuration(recipe.totalMinutes) : undefined,
     author: recipe.source.kind === "bitebox" ? { "@type": "Organization", name: SITE_NAME } : undefined,
     publisher: { "@type": "Organization", name: SITE_NAME, url: absoluteUrl("/") },
+  };
+}
+
+/** Who runs the site and what it's called, for the home page. */
+export function siteJsonLd() {
+  const organization = absoluteUrl("/#organization");
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": absoluteUrl("/#website"),
+        name: SITE_NAME,
+        description: SITE_DESCRIPTION,
+        url: absoluteUrl("/"),
+        publisher: { "@id": organization },
+      },
+      {
+        "@type": "Organization",
+        "@id": organization,
+        name: SITE_NAME,
+        url: absoluteUrl("/"),
+        logo: absoluteUrl("/icons/icon-512.png"),
+      },
+    ],
   };
 }
 

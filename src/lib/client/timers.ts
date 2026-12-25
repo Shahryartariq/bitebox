@@ -22,13 +22,11 @@ export interface CookTimer {
 const EMPTY: CookTimer[] = [];
 
 function readTimers(): CookTimer[] {
-  const list = read<CookTimer[]>(TIMERS_KEY, EMPTY);
-  return Array.isArray(list) ? list : EMPTY;
+  return read<CookTimer[]>(TIMERS_KEY, EMPTY);
 }
 
 export function useTimers() {
-  const [stored] = useStored<CookTimer[]>(TIMERS_KEY, EMPTY);
-  const timers = Array.isArray(stored) ? stored : EMPTY;
+  const [timers] = useStored<CookTimer[]>(TIMERS_KEY, EMPTY);
   const start = useCallback((timer: Pick<CookTimer, "step" | "seconds" | "recipe">) => {
     const now = Date.now();
     const list = readTimers();

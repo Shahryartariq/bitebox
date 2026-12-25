@@ -1,15 +1,9 @@
 import Link from "next/link";
+import { NAV_LINKS } from "@/lib/nav";
 import { LogoMark } from "./logo";
+import { MainNav } from "./main-nav";
 import { MobileMenu } from "./mobile-menu";
 import { ThemeToggle } from "./theme-toggle";
-
-const LINKS = [
-  { href: "/search", label: "All recipes" },
-  { href: "/cuisine/pakistan", label: "Pakistani" },
-  { href: "/cuisines", label: "Cuisines" },
-  { href: "/saved", label: "Saved" },
-  { href: "/list", label: "Shopping list" },
-];
 
 export function SiteHeader() {
   return (
@@ -20,17 +14,11 @@ export function SiteHeader() {
           <span className="text-[1.35rem] font-extrabold tracking-tight">Bitebox</span>
         </Link>
 
-        <nav aria-label="Main" className="hidden items-center gap-1 font-semibold md:flex">
-          {LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className="rounded-full px-3.5 py-2 hover:bg-surface-3">
-              {link.label}
-            </Link>
-          ))}
-        </nav>
+        <MainNav />
 
         <ThemeToggle />
 
-        <MobileMenu links={LINKS} />
+        <MobileMenu links={NAV_LINKS} />
       </div>
     </header>
   );

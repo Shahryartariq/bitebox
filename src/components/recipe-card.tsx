@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { responsiveImage } from "@/lib/images";
+import { FirstPhoto } from "./first-photo";
 import { formatMinutes } from "@/lib/text";
 import type { RecipeSummary } from "@/lib/types";
 
@@ -17,12 +18,13 @@ export function RecipeCard({
   className?: string;
 }) {
   const image = responsiveImage(recipe.image, "card");
+  const Photo = priority ? FirstPhoto : "img";
   const needed = have && missing ? have.length + missing.length : 0;
   return (
     <li className={`group relative flex flex-col ${className}`}>
       <div className="aspect-[4/3] overflow-hidden rounded-2xl bg-surface-3">
         {image ? (
-          <img
+          <Photo
             src={image.src}
             srcSet={image.srcSet}
             sizes={image.sizes}
@@ -30,7 +32,6 @@ export function RecipeCard({
             width={600}
             height={450}
             loading={priority ? "eager" : "lazy"}
-            fetchPriority={priority ? "high" : undefined}
             decoding="async"
             className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.04]"
           />

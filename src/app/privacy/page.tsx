@@ -1,10 +1,10 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/page-metadata";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Privacy",
   description: "What Bitebox stores, what it sends to AI, and which third parties are involved.",
-  alternates: { canonical: "/privacy" },
-};
+  path: "/privacy",
+});
 
 const analytics = Boolean(process.env.NEXT_PUBLIC_GA_ID);
 const ads = Boolean(process.env.NEXT_PUBLIC_ADSENSE_CLIENT);
@@ -30,6 +30,10 @@ export default function PrivacyPage() {
         <p>
           These stay on your device and aren&apos;t sent to Bitebox, except what&apos;s needed when you search with your
           ingredients or ask AI. Clearing your browser data removes them.
+        </p>
+        <p>
+          The backup you can download on the Saved page is a file on your device. It isn&apos;t sent to Bitebox, and
+          restoring one reads it in your browser.
         </p>
         <h2>Sent to the server</h2>
         <ul>

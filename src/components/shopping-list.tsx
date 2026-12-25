@@ -159,7 +159,7 @@ export function ShoppingList() {
                       type="checkbox"
                       checked={item.done}
                       onChange={() => toggle(item.id)}
-                      className="size-5 shrink-0 accent-[var(--basil)]"
+                      className="size-6 shrink-0 accent-[var(--basil)]"
                     />
                     <label htmlFor={`li-${item.id}`} className="min-w-0 flex-1 py-1">
                       <span className={item.done ? "text-muted line-through" : ""}>{item.text}</span>
@@ -225,7 +225,7 @@ export function ShoppingList() {
                 <button
                   type="button"
                   onClick={() => removeRecipe(r.href)}
-                  className="text-sm font-semibold text-muted underline hover:text-brand"
+                  className="py-1 text-sm font-semibold text-muted underline hover:text-brand"
                   aria-label={`Remove ${r.title} from the list`}
                 >
                   Remove

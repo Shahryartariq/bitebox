@@ -1,4 +1,5 @@
-import { normalize, singular } from "./text";
+import { INGREDIENT_SPELLINGS } from "./spelling";
+import { normalize, respell } from "./text";
 import type { Ingredient } from "./types";
 
 const UNICODE_FRACTIONS: Record<string, number> = {
@@ -20,13 +21,15 @@ const UNICODE_FRACTIONS: Record<string, number> = {
 };
 const FRACTION_CHARS = Object.keys(UNICODE_FRACTIONS).join("");
 
-// One number: "1/2", "1", "1.5", "1,5", "½", "1½", "1 1/2", "1 ½" (plain fractions first so "3/4" isn't read as 3).
-const NUMBER = `(?:\\d+\\/\\d+|\\d+(?:[.,]\\d+)?(?:\\s*[${FRACTION_CHARS}]|\\s+\\d+\\/\\d+)?|[${FRACTION_CHARS}])`;
+// One number: "1/2", "1,000", "1", "1.5", "1,5", "½", "1½", "1 1/2", "1 ½", "1 and 1/2" (plain fractions first so "3/4" isn't read as 3).
+const NUMBER = `(?:\\d+\\/\\d+|\\d{1,3}(?:,\\d{3})+(?!\\d)|\\d+(?:[.,]\\d+)?(?:\\s*[${FRACTION_CHARS}]|\\s+(?:and\\s+)?(?:\\d+\\/\\d+|[${FRACTION_CHARS}]))?|[${FRACTION_CHARS}])`;
 // A quantity: one number, a mixed number written with a dash ("2-1/2", "1-⅓"), or a range ("2-3", "2 to 3").
 const QUANTITY = new RegExp(`^\\s*(${NUMBER})(?:\\s*(?:-|–|to)\\s*(${NUMBER}))?`, "i");
 
 export function parseNumber(raw: string): number | undefined {
-  const s = raw.trim().replace(",", ".");
+  const typed = raw.trim().replace(/\s+and\s+/i, " ");
+  // "1,000" is a thousand; "1,5" is one and a half.
+  const s = /^\d{1,3}(?:,\d{3})+$/.test(typed) ? typed.replaceAll(",", "") : typed.replace(",", ".");
   const plain = /^(\d+)\/(\d+)$/.exec(s);
   if (plain) return Number(plain[2]) ? Number(plain[1]) / Number(plain[2]) : undefined;
   let total = 0;
@@ -114,22 +117,53 @@ export function formatNumber(n: number): string {
 const ZEST_OR_JUICE =
   /^\s*(?:(?:finely|freshly)\s+)?(?:grated\s+|squeezed\s+)?(?:zest|juice|rind)(?:\s+and\s+(?:zest|juice))?\s+of\s+/i;
 
+const ABOUT = /^\s*(?:about|around|approx(?:\.|imately)?|roughly|at least|up to|~)\s*/i;
+const WEIGHT_OR_VOLUME =
+  "(?:cups?|tablespoons?|tbsps?|teaspoons?|tsps?|grams?|g|kg|kilograms?|ml|millilit(?:re|er)s?|l|lit(?:re|er)s?|oz|ounces?|fl\\.? ?oz|lbs?|pounds?|pints?|quarts?)(?![a-z])";
+/** Units that are an amount in themselves, so a weight in brackets after them is the same amount again. */
+const AMOUNT_UNIT = new RegExp(
+  `^(\\s*(?:${WEIGHT_OR_VOLUME}|(?:rashers?|slices?|sticks?|cloves?|handfuls?|pieces?)(?![a-z]))\\.?\\s*)\\(([^)]*)\\)`,
+  "i",
+);
+const EQUIVALENT = new RegExp(`(${NUMBER})(?:\\s*(?:-|–|to)\\s*(${NUMBER}))?(\\s*${WEIGHT_OR_VOLUME})`, "gi");
+const SECOND_AMOUNT = new RegExp(`^(\\s*${WEIGHT_OR_VOLUME}\\.?\\s*/\\s*)(?=${NUMBER})`, "i");
+const POUNDS_OUNCES = new RegExp(
+  `^\\s*(${NUMBER})\\s*(?:lbs?|pounds?)\\.?\\s+(${NUMBER})\\s*(?:oz|ounces?)(?![a-z])`,
+  "i",
+);
+
 /**
- * Scale the amount in a measure. Only the leading quantity is scaled (and a second
- * weight after a slash, as in "175g/6oz"); package sizes like "1 (400g) tin" keep their size.
+ * Scale the amount in a measure, and the same amount given again after a slash ("175g/6oz") or in
+ * brackets ("3 cups (600 g)"). Package sizes like "1 (400g) tin" keep their size.
  */
 export function scaleMeasure(measure: string, factor: number): string {
   if (factor === 1 || !measure.trim()) return measure;
-  const lead = ZEST_OR_JUICE.exec(measure)?.[0];
+  const lead = ZEST_OR_JUICE.exec(measure)?.[0] ?? ABOUT.exec(measure)?.[0];
   if (lead) return `${lead}${scaleMeasure(measure.slice(lead.length), factor)}`;
+  const imperial = POUNDS_OUNCES.exec(measure);
+  if (imperial) {
+    const total = ((parseNumber(imperial[1]!) ?? 0) * 16 + (parseNumber(imperial[2]!) ?? 0)) * factor;
+    const pounds = Math.floor(total / 16);
+    const ounces = total - pounds * 16;
+    const parts = [pounds ? `${pounds}lb` : "", ounces ? `${formatNumber(ounces)} oz` : ""].filter(Boolean);
+    return `${parts.join(" ")}${measure.slice(imperial[0].length)}`;
+  }
   const parsed = parseQuantity(measure);
   if (!parsed) return measure;
   const low = formatNumber(parsed.low * factor);
   const high = parsed.high !== undefined ? `–${formatNumber(parsed.high * factor)}` : "";
   let rest = parsed.rest;
-  const dual = /^(\s*[a-z]+\s*\/\s*)(\d+(?:\.\d+)?)/i.exec(rest);
-  if (dual && dual[2]) {
-    rest = `${dual[1]}${formatNumber(Number(dual[2]) * factor)}${rest.slice(dual[0].length)}`;
+  const second = SECOND_AMOUNT.exec(rest)?.[0];
+  const bracket = AMOUNT_UNIT.exec(rest);
+  if (second) {
+    rest = `${second}${scaleMeasure(rest.slice(second.length), factor)}`;
+  } else if (bracket && !/\beach\b/i.test(bracket[2]!)) {
+    const same = bracket[2]!.replace(EQUIVALENT, (whole, from: string, to: string | undefined, unit: string) => {
+      const numbers = [from, to].filter((n) => n !== undefined).map(parseNumber);
+      if (numbers.some((n) => n === undefined)) return whole;
+      return `${numbers.map((n) => formatNumber(n! * factor)).join("–")}${unit}`;
+    });
+    rest = `${bracket[1]}(${same})${rest.slice(bracket[0].length)}`;
   }
   return `${low}${high}${rest}`;
 }
@@ -215,9 +249,36 @@ export function parseIngredientLine(line: string): Ingredient {
   if (unit) {
     measure += unit[0];
     rest = rest.slice(unit[0].length);
+    // "3 cups (600 g) flour": the bracket is part of the amount.
+    const same = /^\s*\([^)]*\)/.exec(rest)?.[0];
+    if (same && same.search(EQUIVALENT) >= 0) {
+      measure += same;
+      rest = rest.slice(same.length);
+    }
   }
   rest = rest.replace(/^\s*of\s+/i, "").trim();
   return { measure: measure.trim(), name: rest || measure.trim() };
+}
+
+/** Numbering, "STEP 1", bullets and checkboxes in front of a step. */
+const STEP_LABEL = /^(?:step\s*\d+\s*[:.)–-]*|\d+\s*[.)](?!\d)|[•▪●▢☐□*-])\s*/i;
+/** Headings recipe sites put on a line of their own, with no colon to give them away. */
+const HEADING =
+  /^(?:(?:pro\s+)?tips?|notes?|equipment|serving|cooking|baking|cooling|glaze|assembly|prep(?:aration)?|topping|filling|variations?|to serve)$/i;
+/** Headings that only say "here come the steps". */
+const EMPTY_HEADING = /^(?:(?:cooking\s+)?instructions?|directions?|method|steps?)$/i;
+const LETTER = /\p{L}/u;
+
+const isShouting = (line: string) => LETTER.test(line) && line === line.toUpperCase();
+
+/** The heading's text when a line is a heading for what follows ("For the sauce:"), otherwise undefined. */
+function headingText(line: string, next: string | undefined): string | undefined {
+  if (line.length > 60) return undefined;
+  const text = line.replace(/\s*:$/, "");
+  const shouted = isShouting(text) && !/[.!?]$/.test(text) && next !== undefined && !isShouting(next);
+  if (text === line && !HEADING.test(line) && !EMPTY_HEADING.test(line) && !shouted) return undefined;
+  if (EMPTY_HEADING.test(text)) return "";
+  return isShouting(text) ? text.charAt(0) + text.slice(1).toLowerCase() : text;
 }
 
 /** Turn a block of instructions into steps. */
@@ -225,21 +286,38 @@ export function splitSteps(instructions: string): string[] {
   const lines = instructions
     .replace(/\r\n?/g, "\n")
     .split("\n")
-    .map((l) => l.replace(/­/g, "-").trim())
-    .filter(Boolean);
+    .map((l) =>
+      l
+        .replace(/\u00ad/g, "-")
+        .replace(/[\u200b\u2060\ufeff]/g, "")
+        .trim()
+        .replace(STEP_LABEL, "")
+        .trim(),
+    )
+    // A bare "STEP 1", "2" or "▢" isn't a step.
+    .filter((l) => LETTER.test(l));
 
   const merged: string[] = [];
-  for (const raw of lines) {
-    const line = raw.replace(/^(?:step\s*\d+\s*[:.)-]?|\d+\s*[.)]|[•▪●*-])\s*/i, "").trim();
-    if (!line) continue; // a bare "STEP 1" heading
+  let heading = "";
+  lines.forEach((line, i) => {
+    const title = headingText(line, lines[i + 1]);
+    if (title !== undefined) {
+      if (title) heading += `${title}: `;
+      return;
+    }
     const prev = merged[merged.length - 1];
-    // Hard-wrapped lines: previous line ends mid-sentence and this one carries on in lowercase.
-    if (prev && !/[.!?:)]$/.test(prev) && /^[a-z(]/.test(line)) {
+    if (heading) {
+      merged.push(`${heading}${line}`);
+      heading = "";
+    } else if (prev && !/[.!?:)]$/.test(prev) && /^[a-z(]/.test(line)) {
+      // Hard-wrapped lines: previous line ends mid-sentence and this one carries on in lowercase.
       merged[merged.length - 1] = `${prev} ${line}`;
     } else {
       merged.push(line);
     }
-  }
+  });
+  // Nothing but headings: better to show them than an empty method.
+  if (!merged.length) merged.push(...lines);
 
   // One big paragraph: split it into steps of about two sentences.
   if (merged.length === 1 && merged[0]!.length > 320) {
@@ -259,76 +337,12 @@ export function splitSteps(instructions: string): string[] {
   return merged;
 }
 
-const SYNONYMS: Record<string, string> = {
-  chilli: "chili",
-  chile: "chili",
-  chillies: "chili",
-  chilies: "chili",
-  yoghurt: "yogurt",
-  eggplant: "aubergine",
-  brinjal: "aubergine",
-  baingan: "aubergine",
-  cilantro: "coriander",
-  zucchini: "courgette",
-  shrimp: "prawn",
-  scallion: "spring onion",
-  capsicum: "pepper",
-  garbanzo: "chickpea",
+const PANTRY_SPELLINGS: Record<string, string> = {
+  ...INGREDIENT_SPELLINGS,
   mince: "minced",
   ground: "minced",
-  aloo: "potato",
-  gobi: "cauliflower",
-  murgh: "chicken",
-  dahi: "yogurt",
-  pyaz: "onion",
-  lehsan: "garlic",
-  // More Roman Urdu, for "Use what I have" and the shopping list.
-  alu: "potato",
-  piyaz: "onion",
-  pyaaz: "onion",
-  tamatar: "tomato",
-  adrak: "ginger",
-  lehsun: "garlic",
-  lahsan: "garlic",
-  dhaniya: "coriander",
-  dhania: "coriander",
-  haldi: "turmeric",
-  mirch: "chili",
-  mirchi: "chili",
-  anda: "egg",
-  anday: "egg",
-  ande: "egg",
-  palak: "spinach",
-  gobhi: "cauliflower",
-  matar: "pea",
-  mattar: "pea",
-  gajar: "carrot",
-  bhindi: "okra",
-  machli: "fish",
-  machhli: "fish",
-  jhinga: "prawn",
-  namak: "salt",
-  cheeni: "sugar",
-  doodh: "milk",
-  makhan: "butter",
-  zeera: "cumin",
-  jeera: "cumin",
-  elaichi: "cardamom",
-  darchini: "cinnamon",
-  methi: "fenugreek",
-  saunf: "fennel",
-  imli: "tamarind",
-  chawal: "rice",
-  chana: "chickpea",
-  mutton: "lamb",
-  gosht: "lamb",
   keema: "minced beef",
   qeema: "minced beef",
-  pudina: "mint",
-  podina: "mint",
-  nimbu: "lemon",
-  kaddu: "pumpkin",
-  shaljam: "turnip",
 };
 
 /** Words that describe an ingredient but don't change what it is. */
@@ -392,9 +406,7 @@ export function ingredientWords(name: string): string[] {
   return normalize(name.replace(/\([^)]*\)/g, " "))
     .split(" ")
     .filter(Boolean)
-    .map((w) => SYNONYMS[w] ?? w)
-    .flatMap((w) => w.split(" "))
-    .map(singular);
+    .flatMap((w) => respell(w, PANTRY_SPELLINGS).split(" "));
 }
 
 /**
@@ -424,15 +436,43 @@ const PRODUCT_WORDS = new Set([
   "jam",
 ]);
 
+const MEAT = ["beef", "lamb", "goat", "pork", "chicken", "turkey", "veal", "meat"];
+
+/** What matching needs to know about one ingredient, worked out once. */
+export interface IngredientFacts {
+  name: string;
+  words: Set<string>;
+  /** Product words in the name ("stock" in "chicken stock"). */
+  products: string[];
+  /** Water, salt, pepper or cooking oil: never "still to buy". */
+  assumed: boolean;
+}
+
+export function ingredientFacts(name: string): IngredientFacts {
+  const words = ingredientWords(name);
+  return {
+    name,
+    words: new Set(words),
+    products: words.filter((w) => PRODUCT_WORDS.has(w)),
+    assumed: areFree(words) || areBasic(words),
+  };
+}
+
+/** Returns a check for whether a pantry item ("chicken") covers a recipe ingredient ("chicken breasts"). */
+export function pantryMatcher(pantryItem: string): (ingredient: IngredientFacts) => boolean {
+  const said = ingredientWords(pantryItem);
+  const want = [...new Set(said.filter((w) => !DESCRIPTORS.has(w)))];
+  if (!want.length) {
+    // "Mince" on its own is any minced meat.
+    if (!said.includes("minced")) return () => false;
+    return ({ words }) => words.has("minced") && MEAT.some((m) => words.has(m));
+  }
+  return ({ words, products }) => want.every((w) => words.has(w)) && products.every((w) => want.includes(w));
+}
+
 /** Does a pantry item ("chicken") cover a recipe ingredient ("chicken breasts")? */
 export function pantryCovers(pantryItem: string, ingredientName: string): boolean {
-  const want = ingredientWords(pantryItem).filter((w) => !DESCRIPTORS.has(w));
-  if (!want.length) return false;
-  const words = ingredientWords(ingredientName);
-  const have = new Set(words);
-  if (!want.every((w) => have.has(w))) return false;
-  const wanted = new Set(want);
-  return !words.some((w) => PRODUCT_WORDS.has(w) && !wanted.has(w));
+  return pantryMatcher(pantryItem)(ingredientFacts(ingredientName));
 }
 
 const BASIC_WORDS = new Set([
@@ -459,7 +499,11 @@ const BASIC_WORDS = new Set([
 
 /** Salt, pepper, cooking oil and water: most kitchens have them, so they're never "still to buy". */
 export function isBasicIngredient(name: string): boolean {
-  const words = ingredientWords(name).filter((w) => !DESCRIPTORS.has(w));
+  return areBasic(ingredientWords(name));
+}
+
+function areBasic(all: string[]): boolean {
+  const words = all.filter((w) => !DESCRIPTORS.has(w));
   return (
     words.length > 0 &&
     words.every((w) => BASIC_WORDS.has(w)) &&
@@ -469,22 +513,10 @@ export function isBasicIngredient(name: string): boolean {
 
 /** Ingredients nobody needs to shop for. */
 export function isFreeIngredient(name: string): boolean {
-  const words = ingredientWords(name).filter((w) => !DESCRIPTORS.has(w));
+  return areFree(ingredientWords(name));
+}
+
+function areFree(all: string[]): boolean {
+  const words = all.filter((w) => !DESCRIPTORS.has(w));
   return words.length > 0 && words.every((w) => w === "water" || w === "ice" || w === "boiling");
-}
-
-export interface PantryCoverage {
-  have: string[];
-  missing: string[];
-}
-
-export function coverage(ingredients: Ingredient[], pantry: string[]): PantryCoverage {
-  const have: string[] = [];
-  const missing: string[] = [];
-  for (const ingredient of ingredients) {
-    if (isFreeIngredient(ingredient.name)) continue;
-    if (pantry.some((p) => pantryCovers(p, ingredient.name))) have.push(ingredient.name);
-    else missing.push(ingredient.name);
-  }
-  return { have, missing };
 }

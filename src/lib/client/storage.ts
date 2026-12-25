@@ -3,6 +3,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { PANTRY_MAX } from "../search";
 import type { Recipe } from "../types";
+import { usablePart } from "./stored-shapes";
 
 /**
  * Browser storage can be missing or throw (private mode, blocked cookies, full). Never let that
@@ -19,10 +20,11 @@ function getRaw(key: string): string | null {
   }
 }
 
+/** What's stored under a key, without the parts that are damaged (see stored-shapes.ts). */
 export function read<T>(key: string, fallback: T): T {
   try {
     const raw = getRaw(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    return raw ? ((usablePart(key, JSON.parse(raw)) as T | undefined) ?? fallback) : fallback;
   } catch {
     return fallback;
   }
@@ -45,7 +47,7 @@ function snapshot<T>(key: string, fallback: T): T {
   const raw = getRaw(key);
   const hit = cache.get(key);
   if (hit && hit.raw === raw) return hit.value as T;
-  const value = raw ? (read<T>(key, fallback) ?? fallback) : fallback;
+  const value = read<T>(key, fallback);
   cache.set(key, { raw, value });
   return value;
 }
@@ -80,11 +82,11 @@ export interface SavedRecipe {
 }
 
 const EMPTY_SAVED: SavedRecipe[] = [];
+export const SAVED_MAX = 500;
 const EMPTY_PANTRY: string[] = [];
 
 export function useSaved() {
-  const [saved, setSaved] = useStored<SavedRecipe[]>(SAVED_KEY, EMPTY_SAVED);
-  const list = Array.isArray(saved) ? saved : EMPTY_SAVED;
+  const [list, setSaved] = useStored<SavedRecipe[]>(SAVED_KEY, EMPTY_SAVED);
   const isSaved = useCallback((key: string) => list.some((s) => s.key === key), [list]);
   const toggle = useCallback(
     (item: Omit<SavedRecipe, "savedAt">) => {
@@ -93,7 +95,7 @@ export function useSaved() {
       setSaved(
         exists
           ? current.filter((s) => s.key !== item.key)
-          : [{ ...item, savedAt: Date.now() }, ...current].slice(0, 200),
+          : [{ ...item, savedAt: Date.now() }, ...current].slice(0, SAVED_MAX),
       );
       return !exists;
     },
@@ -117,7 +119,6 @@ export function useSaved() {
 
 export function usePantry() {
   const [pantry, setPantry] = useStored<string[]>(PANTRY_KEY, EMPTY_PANTRY);
-  const list = Array.isArray(pantry) ? pantry : EMPTY_PANTRY;
   const add = useCallback(
     (items: string[]) => {
       const current = read<string[]>(PANTRY_KEY, []);
@@ -142,7 +143,7 @@ export function usePantry() {
     [setPantry],
   );
   const clear = useCallback(() => setPantry([]), [setPantry]);
-  return { pantry: list, add, remove, clear, adopt };
+  return { pantry, add, remove, clear, adopt };
 }
 
 export const LIST_KEY = "bitebox:list";
@@ -160,11 +161,10 @@ export interface ListItem {
 }
 
 const EMPTY_LIST: ListItem[] = [];
-const LIST_MAX = 300;
+export const LIST_MAX = 300;
 
 export function useShoppingList() {
-  const [stored, setList] = useStored<ListItem[]>(LIST_KEY, EMPTY_LIST);
-  const items = Array.isArray(stored) ? stored : EMPTY_LIST;
+  const [items, setList] = useStored<ListItem[]>(LIST_KEY, EMPTY_LIST);
 
   /**
    * Adds items. One that's already on the list for the same recipe isn't added twice; its amount
@@ -242,8 +242,7 @@ const RECENT_MAX = 12;
 
 /** Remember that a recipe was opened (newest first). Called from an effect, not during render. */
 export function recordView(item: Omit<RecentRecipe, "viewedAt">) {
-  const current = read<RecentRecipe[]>(RECENT_KEY, []);
-  const list = Array.isArray(current) ? current : [];
+  const list = read<RecentRecipe[]>(RECENT_KEY, []);
   if (list[0]?.key === item.key) return;
   write(
     RECENT_KEY,
@@ -252,19 +251,17 @@ export function recordView(item: Omit<RecentRecipe, "viewedAt">) {
 }
 
 export function useRecent() {
-  const [stored, setRecent] = useStored<RecentRecipe[]>(RECENT_KEY, EMPTY_RECENT);
-  const recent = Array.isArray(stored) ? stored : EMPTY_RECENT;
+  const [recent, setRecent] = useStored<RecentRecipe[]>(RECENT_KEY, EMPTY_RECENT);
   const clear = useCallback(() => setRecent([]), [setRecent]);
   return { recent, clear };
 }
 
-type Notes = Record<string, { text: string; updatedAt: number }>;
+export type Notes = Record<string, { text: string; updatedAt: number }>;
 const EMPTY_NOTES: Notes = {};
 const NOTE_MAX = 1000;
 
 export function useNotes() {
-  const [stored, setNotes] = useStored<Notes>(NOTES_KEY, EMPTY_NOTES);
-  const notes = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : EMPTY_NOTES;
+  const [notes, setNotes] = useStored<Notes>(NOTES_KEY, EMPTY_NOTES);
   const setNote = useCallback(
     (key: string, text: string) => {
       const current = { ...read<Notes>(NOTES_KEY, {}) };
@@ -278,12 +275,11 @@ export function useNotes() {
   return { notes, setNote };
 }
 
-type Cooked = Record<string, { count: number; last: number }>;
+export type Cooked = Record<string, { count: number; last: number }>;
 const EMPTY_COOKED: Cooked = {};
 
 export function useCooked() {
-  const [stored, setCooked] = useStored<Cooked>(COOKED_KEY, EMPTY_COOKED);
-  const cooked = stored && typeof stored === "object" && !Array.isArray(stored) ? stored : EMPTY_COOKED;
+  const [cooked, setCooked] = useStored<Cooked>(COOKED_KEY, EMPTY_COOKED);
   const markCooked = useCallback(
     (key: string) => {
       const current = { ...read<Cooked>(COOKED_KEY, {}) };
@@ -307,7 +303,7 @@ export function useCooked() {
 }
 
 export const AI_KEY = "bitebox:ai";
-const AI_MAX = 20;
+export const AI_MAX = 20;
 
 /** An AI recipe this browser asked for. Kept so that coming back shows the same recipe, not a new one. */
 export interface KeptAiRecipe {
@@ -323,8 +319,7 @@ export function aiRequestId(prompt: string, have: string[]): string {
 }
 
 function readAi(): KeptAiRecipe[] {
-  const list = read<KeptAiRecipe[]>(AI_KEY, EMPTY_AI);
-  return Array.isArray(list) ? list : EMPTY_AI;
+  return read<KeptAiRecipe[]>(AI_KEY, EMPTY_AI);
 }
 
 /** The newest recipe written for this request, if this browser still has it. */
@@ -340,8 +335,7 @@ export function keepAi(request: string, recipe: Recipe) {
 }
 
 export function useKeptAi(): KeptAiRecipe[] {
-  const [stored] = useStored<KeptAiRecipe[]>(AI_KEY, EMPTY_AI);
-  return Array.isArray(stored) ? stored : EMPTY_AI;
+  return useStored<KeptAiRecipe[]>(AI_KEY, EMPTY_AI)[0];
 }
 
 export const COOKING_KEY = "bitebox:cooking";
@@ -363,8 +357,7 @@ const NEW_SESSION: CookSession = { scale: 1, ticks: {}, swaps: {}, page: 0 };
 const EMPTY_SESSIONS: CookSessions = {};
 
 function readSessions(): CookSessions {
-  const all = read<CookSessions>(COOKING_KEY, EMPTY_SESSIONS);
-  return all && typeof all === "object" && !Array.isArray(all) ? all : EMPTY_SESSIONS;
+  return read<CookSessions>(COOKING_KEY, EMPTY_SESSIONS);
 }
 
 /** Yesterday's ticks shouldn't greet someone who cooks the dish again next week. */
@@ -377,7 +370,7 @@ export function forgetOldSessions() {
 
 export function useCookSession(key: string) {
   const [stored] = useStored<CookSessions>(COOKING_KEY, EMPTY_SESSIONS);
-  const session: CookSession = stored?.[key] ? { ...NEW_SESSION, ...stored[key] } : NEW_SESSION;
+  const session: CookSession = stored[key] ? { ...NEW_SESSION, ...stored[key] } : NEW_SESSION;
   const update = useCallback(
     (change: (current: CookSession) => Partial<CookSession>) => {
       const { [key]: mine, ...others } = readSessions();

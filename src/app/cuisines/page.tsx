@@ -1,21 +1,31 @@
-import type { Metadata } from "next";
 import Link from "next/link";
-import { getCuisines } from "@/lib/mealdb";
+import { countCuisines, getCuisines, getLocalCatalog } from "@/lib/mealdb";
+import { pageMetadata } from "@/lib/page-metadata";
+import { retrySoon } from "@/lib/retry-soon";
 
 export const revalidate = 86400;
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
   title: "Recipes by cuisine",
   description: "Browse recipes from dozens of countries, from Indian curries to Italian pasta and Japanese teriyaki.",
-  alternates: { canonical: "/cuisines" },
-};
+  path: "/cuisines",
+});
 
 export default async function CuisinesPage() {
-  const cuisines = await getCuisines();
+  const all = await getCuisines().catch(async (error: unknown) => {
+    console.error("[cuisines] recipe library unavailable", error);
+    await retrySoon();
+    return null;
+  });
+  const cuisines = all ?? countCuisines(getLocalCatalog().records);
   return (
     <div className="mx-auto max-w-6xl px-4 pt-10 sm:px-6">
       <h1 className="text-4xl sm:text-5xl">Recipes by cuisine</h1>
-      <p className="mt-3 max-w-prose text-muted">{cuisines.length} cuisines, sorted by how many recipes each has.</p>
+      <p className="mt-3 max-w-prose text-muted">
+        {!all
+          ? "The world recipe library isn't answering right now, so only our Pakistani recipes are listed. Try again in a few minutes."
+          : `${cuisines.length} cuisines, sorted by how many recipes each has.`}
+      </p>
       <ul className="mt-10 columns-2 gap-x-8 sm:columns-3 lg:columns-4">
         {cuisines.map((c) => (
           <li key={c.slug} className="break-inside-avoid border-b border-line">

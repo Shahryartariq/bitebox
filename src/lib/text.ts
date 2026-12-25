@@ -1,6 +1,8 @@
-/** Lowercase, strip accents and punctuation, collapse spaces. */
+import { INGREDIENT_SPELLINGS, readUrdu } from "./spelling";
+
+/** Lowercase, strip accents and punctuation, collapse spaces. Urdu words become the English or Roman ones. */
 export function normalize(input: string): string {
-  return input
+  return readUrdu(input)
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
@@ -13,9 +15,27 @@ export function slugify(input: string): string {
   return normalize(input).replace(/\s+/g, "-").slice(0, 80) || "recipe";
 }
 
+/** Plurals the rules below would cut in the wrong place. */
+const IRREGULAR: Record<string, string> = {
+  brioches: "brioche",
+  brownies: "brownie",
+  calves: "calf",
+  ceviches: "ceviche",
+  cookies: "cookie",
+  halves: "half",
+  leaves: "leaf",
+  loaves: "loaf",
+  molasses: "molasses",
+  quiches: "quiche",
+  shoes: "shoe",
+  smoothies: "smoothie",
+  veggies: "veggie",
+};
+
 /** Very small English singularizer, good enough to match "tomatoes" with "tomato". */
 export function singular(word: string): string {
   if (word.length <= 3) return word;
+  if (Object.hasOwn(IRREGULAR, word)) return IRREGULAR[word]!;
   if (word.endsWith("ies") && word.length > 4) return `${word.slice(0, -3)}y`;
   if (/(oes|ches|shes|sses|xes)$/.test(word)) return word.slice(0, -2);
   if (word.endsWith("s") && !word.endsWith("ss") && !word.endsWith("us")) return word.slice(0, -1);
@@ -45,34 +65,16 @@ const STOP_WORDS = new Set([
   "quick",
 ]);
 
-/** Spellings people use for the same dish or ingredient, mapped to one word for search. */
-const SEARCH_SYNONYMS: Record<string, string> = {
+/** Spellings people use for the same dish, on top of the ingredient names. */
+const SEARCH_SPELLINGS: Record<string, string> = {
+  ...INGREDIENT_SPELLINGS,
   daal: "dal",
   dhal: "dal",
   dahl: "dal",
   kabab: "kebab",
   kabob: "kebab",
-  kebabs: "kebab",
-  kababs: "kebab",
   biriyani: "biryani",
   briyani: "biryani",
-  yoghurt: "yogurt",
-  eggplant: "aubergine",
-  brinjal: "aubergine",
-  baingan: "aubergine",
-  zucchini: "courgette",
-  cilantro: "coriander",
-  shrimp: "prawn",
-  shrimps: "prawn",
-  garbanzo: "chickpea",
-  chana: "chickpea",
-  chole: "chickpea",
-  chawal: "rice",
-  murgh: "chicken",
-  murghi: "chicken",
-  mutton: "lamb",
-  gosht: "lamb",
-  bakra: "lamb",
   kadhai: "karahi",
   kadai: "karahi",
   karhai: "karahi",
@@ -80,67 +82,17 @@ const SEARCH_SYNONYMS: Record<string, string> = {
   pulav: "pilaf",
   pilau: "pilaf",
   plov: "pilaf",
-  // Roman Urdu names for ingredients, so "aloo" finds potato recipes and the other way round.
-  aloo: "potato",
-  alu: "potato",
-  pyaz: "onion",
-  piyaz: "onion",
-  pyaaz: "onion",
-  tamatar: "tomato",
-  adrak: "ginger",
-  lehsan: "garlic",
-  lehsun: "garlic",
-  lahsan: "garlic",
-  dhaniya: "coriander",
-  dhania: "coriander",
-  haldi: "turmeric",
-  mirch: "chilli",
-  mirchi: "chilli",
-  chili: "chilli",
-  chile: "chilli",
-  chillies: "chilli",
-  chilies: "chilli",
-  dahi: "yogurt",
-  anda: "egg",
-  anday: "egg",
-  ande: "egg",
-  palak: "spinach",
-  gobi: "cauliflower",
-  gobhi: "cauliflower",
-  matar: "pea",
-  mattar: "pea",
-  gajar: "carrot",
-  bhindi: "okra",
-  machli: "fish",
-  machhli: "fish",
-  jhinga: "prawn",
-  masoor: "lentil",
-  moong: "lentil",
-  namak: "salt",
-  cheeni: "sugar",
-  doodh: "milk",
-  makhan: "butter",
-  zeera: "cumin",
-  jeera: "cumin",
-  elaichi: "cardamom",
-  darchini: "cinnamon",
-  methi: "fenugreek",
-  saunf: "fennel",
-  imli: "tamarind",
-  sabzi: "vegetable",
-  pudina: "mint",
-  podina: "mint",
-  nimbu: "lemon",
-  kaddu: "pumpkin",
-  shaljam: "turnip",
-  sooji: "semolina",
-  suji: "semolina",
-  seviyan: "vermicelli",
-  sewaiyan: "vermicelli",
 };
 
+/** The word Bitebox uses for one that has other spellings, singular or plural. */
+export function respell(word: string, spellings: Record<string, string>): string {
+  if (Object.hasOwn(spellings, word)) return spellings[word]!;
+  const one = singular(word);
+  return Object.hasOwn(spellings, one) ? spellings[one]! : one;
+}
+
 /** Every spelling search already understands; also used to correct typos. */
-export const KNOWN_SPELLINGS: readonly string[] = Object.keys(SEARCH_SYNONYMS);
+export const KNOWN_SPELLINGS: readonly string[] = Object.keys(SEARCH_SPELLINGS);
 
 const GROUND_MEAT = /\b(?:minced|ground) (beef|lamb|mutton|goat|pork|chicken|turkey|veal|meat|gosht)\b/g;
 
@@ -152,12 +104,16 @@ function foldMince(text: string): string {
   return text.replace(GROUND_MEAT, "$1 keema").replace(/\b(?:mince|qeema|kheema)\b(?! pies?\b)/g, "keema");
 }
 
+/** Someone who searches only for "quick" or "easy recipes" wants something fast. */
+export function wantsQuick(input: string): boolean {
+  return !tokens(input).length && /\b(?:quick|easy)\b/.test(normalize(input));
+}
+
 export function tokens(input: string): string[] {
   return foldMince(normalize(input))
     .split(" ")
     .filter((t) => t && !STOP_WORDS.has(t))
-    .map((t) => SEARCH_SYNONYMS[t] ?? t)
-    .map(singular);
+    .flatMap((t) => respell(t, SEARCH_SPELLINGS).split(" "));
 }
 
 /** True when the text looks like a web address the user pasted. */
@@ -221,7 +177,12 @@ export function decodeEntities(input: string): string {
 
 /** Strip tags and decode entities; collapse whitespace. */
 export function plainText(input: string): string {
-  return decodeEntities(input.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]*>/g, " "))
+  return decodeEntities(
+    input
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/(?:<[^>]*>)+(?=[.,;:!?)])/g, "")
+      .replace(/<[^>]*>/g, " "),
+  )
     .replace(/[ \t ]+/g, " ")
     .replace(/\s*\n\s*/g, "\n")
     .trim();

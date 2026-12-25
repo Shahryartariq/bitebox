@@ -1,5 +1,5 @@
 import { cuisineWords } from "./cuisine-names";
-import { splitSteps } from "./ingredients";
+import { ingredientFacts, type IngredientFacts, splitSteps } from "./ingredients";
 import { normalize, slugify, tokens } from "./text";
 import type { Ingredient, Recipe, RecipeSummary } from "./types";
 
@@ -35,15 +35,20 @@ export interface MealRecord {
   tags: string[];
   nameWords: string[];
   ingredientWords: string[];
+  /** For "Use what I have". */
+  pantry: IngredientFacts[];
   otherWords: string[];
   normalizedName: string;
 }
 
 const clean = (value: string | null | undefined) => (value ?? "").replace(/\s+/g, " ").trim();
 
+/** TheMealDB stops at 20 ingredients; Bitebox's own recipes can have more. */
+const MAX_INGREDIENTS = 40;
+
 export function mealIngredients(meal: RawMeal): Ingredient[] {
   const list: Ingredient[] = [];
-  for (let i = 1; i <= 20; i++) {
+  for (let i = 1; i <= MAX_INGREDIENTS; i++) {
     const name = clean(meal[`strIngredient${i}`]);
     if (!name) continue;
     list.push({ name, measure: clean(meal[`strMeasure${i}`]) });
@@ -126,6 +131,7 @@ export function toRecord(meal: RawMeal): MealRecord {
     tags,
     nameWords: tokens(`${summary.title} ${clean(meal.strMealAlternate)}`),
     ingredientWords: ingredients.flatMap(tokens),
+    pantry: ingredients.map(ingredientFacts),
     otherWords: tokens(
       [summary.cuisine, ...cuisineWords(summary.cuisine), summary.category, clean(meal.strArea), ...tags]
         .filter(Boolean)

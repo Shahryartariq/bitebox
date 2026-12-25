@@ -30,7 +30,7 @@ async function importUncached(url: string): Promise<ImportResult> {
   }
 }
 
-const cachedImport = unstable_cache(importUncached, ["import-recipe-v1"], { revalidate: 3600 });
+const cachedImport = unstable_cache(importUncached, ["import-recipe-v2"], { revalidate: 3600 });
 
 /** Import a recipe from a link. Results are cached for an hour so the kitchen helper can reuse them. */
 export async function importRecipe(url: string): Promise<ImportResult> {

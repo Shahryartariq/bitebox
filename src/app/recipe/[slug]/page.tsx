@@ -6,6 +6,8 @@ import { RecipeCard, RecipeGrid } from "@/components/recipe-card";
 import { RecipeView } from "@/components/recipe-view";
 import { getCatalog, getRecipe } from "@/lib/mealdb";
 import { idFromSlug, sizedImage } from "@/lib/mealdb-map";
+import { pageMetadata } from "@/lib/page-metadata";
+import { relatedRecipes } from "@/lib/related";
 import { breadcrumbJsonLd, recipeJsonLd } from "@/lib/seo";
 import { slugify, truncate } from "@/lib/text";
 import type { RecipeSummary } from "@/lib/types";
@@ -36,29 +38,19 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { recipe, canonical } = data;
   const image = sizedImage(recipe.image, "large");
   const description = truncate(recipe.summary ?? `${recipe.title} recipe`, 160);
-  return {
+  return pageMetadata({
     title: `${recipe.title} recipe`,
+    shareTitle: recipe.title,
     description,
-    alternates: { canonical },
-    openGraph: {
-      type: "article",
-      title: recipe.title,
-      description,
-      url: canonical,
-      images: image ? [{ url: image, alt: recipe.title }] : undefined,
-    },
-  };
+    path: canonical,
+    image: image ? { url: image, alt: recipe.title } : undefined,
+    type: "article",
+  });
 }
 
-async function related(id: string, cuisine?: string, category?: string): Promise<RecipeSummary[]> {
+async function related(recipe: Pick<RecipeSummary, "id" | "cuisine" | "category">): Promise<RecipeSummary[]> {
   try {
-    const { records } = await getCatalog();
-    const others = records.filter((r) => r.summary.id !== id);
-    const sameCuisine = others.filter((r) => cuisine && r.summary.cuisine === cuisine);
-    const sameCategory = others.filter(
-      (r) => category && r.summary.category === category && r.summary.cuisine !== cuisine,
-    );
-    return [...sameCuisine, ...sameCategory].slice(0, 3).map((r) => r.summary);
+    return relatedRecipes((await getCatalog()).records, recipe);
   } catch {
     return [];
   }
@@ -71,7 +63,7 @@ export default async function RecipePage({ params }: { params: Params }) {
   const { id, recipe, canonical } = data;
   if (`/recipe/${slug}` !== canonical) permanentRedirect(canonical);
 
-  const more = await related(id, recipe.cuisine, recipe.category);
+  const more = await related({ id, cuisine: recipe.cuisine, category: recipe.category });
   const crumbs = [
     { name: "Home", path: "/" },
     ...(recipe.cuisine ? [{ name: recipe.cuisine, path: `/cuisine/${slugify(recipe.cuisine)}` }] : []),

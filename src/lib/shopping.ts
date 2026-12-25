@@ -27,7 +27,7 @@ const MEAT = words(
   "chicken beef mutton lamb goat meat keema mince fish prawn salmon tuna cod haddock bacon sausage pork turkey duck ham chorizo anchovy squid mussel crab lobster",
 );
 const VEG = words(
-  "onion garlic ginger tomato potato carrot chili coriander mint lemon lime spinach palak cabbage cauliflower pepper aubergine courgette pea bean mushroom apple banana avocado cucumber lettuce okra bhindi parsley basil dill spring leek celery broccoli corn sweetcorn pumpkin squash beetroot radish turnip mango orange berry strawberry blueberry raspberry grape pear peach plum cherry date fig pomegranate kale rocket shallot chive scallion fruit vegetable salad herb",
+  "onion garlic ginger tomato potato carrot chilli coriander mint lemon lime spinach palak cabbage cauliflower pepper aubergine courgette pea bean mushroom apple banana avocado cucumber lettuce okra bhindi parsley basil dill spring leek celery broccoli corn sweetcorn pumpkin squash beetroot radish turnip mango orange berry strawberry blueberry raspberry grape pear peach plum cherry date fig pomegranate kale rocket shallot chive scallion fruit vegetable salad herb",
 );
 const GRAIN = words(
   "rice flour atta maida besan gram pasta spaghetti penne macaroni noodle bread naan roti chapati paratha bun tortilla wrap oat oats lentil dal daal chickpea semolina sooji suji couscous quinoa barley breadcrumb vermicelli",

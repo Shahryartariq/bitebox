@@ -13,21 +13,30 @@ interface Store {
   hit(key: string, windowSeconds: number): Promise<{ count: number; resetAt: number }>;
 }
 
-class MemoryStore implements Store {
+/** Counts kept on this server, for the visitors seen most recently. */
+export class MemoryStore implements Store {
   private buckets = new Map<string, { count: number; resetAt: number }>();
+
+  constructor(private maxKeys = 5000) {}
+
+  get size() {
+    return this.buckets.size;
+  }
 
   async hit(key: string, windowSeconds: number) {
     const now = Date.now();
-    if (this.buckets.size > 5000) {
-      for (const [k, v] of this.buckets) if (v.resetAt <= now) this.buckets.delete(k);
+    const old = this.buckets.get(key);
+    const bucket =
+      old && old.resetAt > now
+        ? { count: old.count + 1, resetAt: old.resetAt }
+        : { count: 1, resetAt: now + windowSeconds * 1000 };
+    // Put it at the end, so the visitor seen longest ago is first in line to be forgotten.
+    this.buckets.delete(key);
+    this.buckets.set(key, bucket);
+    if (this.buckets.size > this.maxKeys) {
+      const [oldest] = this.buckets.keys();
+      this.buckets.delete(oldest!);
     }
-    const bucket = this.buckets.get(key);
-    if (!bucket || bucket.resetAt <= now) {
-      const fresh = { count: 1, resetAt: now + windowSeconds * 1000 };
-      this.buckets.set(key, fresh);
-      return fresh;
-    }
-    bucket.count += 1;
     return bucket;
   }
 }

@@ -1,0 +1,198 @@
+/**
+ * Other spellings and Roman Urdu names for ingredients, mapped to the one word Bitebox uses.
+ * Shared by search, "Use what I have" and the shopping list, so all three understand the same words.
+ */
+export const INGREDIENT_SPELLINGS: Record<string, string> = {
+  chili: "chilli",
+  chile: "chilli",
+  chillies: "chilli",
+  chilies: "chilli",
+  yoghurt: "yogurt",
+  eggplant: "aubergine",
+  brinjal: "aubergine",
+  zucchini: "courgette",
+  cilantro: "coriander",
+  shrimp: "prawn",
+  scallion: "spring onion",
+  capsicum: "pepper",
+  garbanzo: "chickpea",
+  // Roman Urdu
+  adrak: "ginger",
+  aloo: "potato",
+  alu: "potato",
+  anda: "egg",
+  anday: "egg",
+  ande: "egg",
+  baingan: "aubergine",
+  bakra: "lamb",
+  bhindi: "okra",
+  chana: "chickpea",
+  chawal: "rice",
+  cheeni: "sugar",
+  chole: "chickpea",
+  dahi: "yogurt",
+  darchini: "cinnamon",
+  dhania: "coriander",
+  dhaniya: "coriander",
+  doodh: "milk",
+  elaichi: "cardamom",
+  gajar: "carrot",
+  gobhi: "cauliflower",
+  gobi: "cauliflower",
+  gosht: "lamb",
+  haldi: "turmeric",
+  imli: "tamarind",
+  jeera: "cumin",
+  jhinga: "prawn",
+  kaddu: "pumpkin",
+  kheera: "cucumber",
+  lahsan: "garlic",
+  lehsan: "garlic",
+  lehsun: "garlic",
+  machhli: "fish",
+  machli: "fish",
+  makhan: "butter",
+  masoor: "lentil",
+  matar: "pea",
+  mattar: "pea",
+  methi: "fenugreek",
+  mirch: "chilli",
+  mirchi: "chilli",
+  moong: "lentil",
+  murgh: "chicken",
+  murghi: "chicken",
+  mutton: "lamb",
+  namak: "salt",
+  nimbu: "lemon",
+  palak: "spinach",
+  piyaz: "onion",
+  podina: "mint",
+  pudina: "mint",
+  pyaaz: "onion",
+  pyaz: "onion",
+  sabzi: "vegetable",
+  saunf: "fennel",
+  seviyan: "vermicelli",
+  sewaiyan: "vermicelli",
+  shaljam: "turnip",
+  sooji: "semolina",
+  suji: "semolina",
+  tamatar: "tomato",
+  zeera: "cumin",
+};
+
+/** Urdu script, mapped to words the rest of the site already understands. */
+const URDU: Record<string, string> = {
+  // Dishes
+  بریانی: "biryani",
+  کڑاہی: "karahi",
+  نہاری: "nihari",
+  حلیم: "haleem",
+  کباب: "kebab",
+  "چپلی کباب": "chapli kebab",
+  "سیخ کباب": "seekh kebab",
+  پلاؤ: "pulao",
+  پکوڑے: "pakora",
+  پکوڑا: "pakora",
+  پکوڑہ: "pakora",
+  پراٹھا: "paratha",
+  پراٹھے: "paratha",
+  تکہ: "tikka",
+  کھیر: "kheer",
+  "گلاب جامن": "gulab jamun",
+  چاٹ: "chaat",
+  سموسہ: "samosa",
+  سموسے: "samosa",
+  قورمہ: "korma",
+  سالن: "curry",
+  مصالحہ: "masala",
+  مسالہ: "masala",
+  سوپ: "soup",
+  کیک: "cake",
+  حلوہ: "halwa",
+  // Meat, fish, eggs and dairy
+  چکن: "chicken",
+  مرغی: "chicken",
+  مرغ: "chicken",
+  گوشت: "gosht",
+  مٹن: "mutton",
+  بیف: "beef",
+  قیمہ: "keema",
+  مچھلی: "fish",
+  جھینگا: "prawn",
+  جھینگے: "prawn",
+  انڈا: "egg",
+  انڈے: "egg",
+  دودھ: "milk",
+  دہی: "yogurt",
+  مکھن: "butter",
+  گھی: "ghee",
+  پنیر: "paneer",
+  کریم: "cream",
+  // Vegetables, grains and pulses
+  آلو: "potato",
+  پیاز: "onion",
+  ٹماٹر: "tomato",
+  لہسن: "garlic",
+  ادرک: "ginger",
+  پالک: "spinach",
+  گوبھی: "cauliflower",
+  "بند گوبھی": "cabbage",
+  مٹر: "pea",
+  گاجر: "carrot",
+  بھنڈی: "okra",
+  بینگن: "aubergine",
+  کدو: "pumpkin",
+  شلجم: "turnip",
+  کھیرا: "cucumber",
+  سبزی: "vegetable",
+  چاول: "rice",
+  دال: "dal",
+  چنا: "chickpea",
+  چنے: "chickpea",
+  آٹا: "flour",
+  میدہ: "flour",
+  سوجی: "semolina",
+  // Spices and the rest
+  "شملہ مرچ": "capsicum",
+  "کالی مرچ": "black pepper",
+  "ہری مرچ": "green chilli",
+  مرچ: "chilli",
+  نمک: "salt",
+  چینی: "sugar",
+  ہلدی: "turmeric",
+  زیرہ: "cumin",
+  دھنیا: "coriander",
+  پودینہ: "mint",
+  الائچی: "cardamom",
+  دارچینی: "cinnamon",
+  لیموں: "lemon",
+  املی: "tamarind",
+  تیل: "oil",
+  پانی: "water",
+};
+
+const VOWEL_MARKS = /[\u064b-\u065f\u0670]/g;
+
+/** Keyboards write the same letter in different ways (Arabic and Urdu kaf, yeh and heh). */
+function foldLetters(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(VOWEL_MARKS, "")
+    .replace(/ك/g, "ک")
+    .replace(/[يى]/g, "ی")
+    .replace(/[هۀە]/g, "ہ");
+}
+
+const FOLDED = new Map(Object.entries(URDU).map(([word, meaning]) => [foldLetters(word), meaning]));
+const LETTER = "[\\u0600-\\u06ff]";
+const URDU_WORDS = new RegExp(
+  `(?<!${LETTER})(?:${[...FOLDED.keys()].sort((a, b) => b.length - a.length).join("|")})(?!${LETTER})`,
+  "g",
+);
+
+/** "چکن کڑاہی" → "chicken karahi". Text without Urdu script comes back unchanged. */
+export function readUrdu(text: string): string {
+  if (!/[\u0600-\u06ff]/.test(text)) return text;
+  return foldLetters(text).replace(URDU_WORDS, (word) => ` ${FOLDED.get(word) ?? ""} `);
+}

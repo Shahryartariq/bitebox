@@ -1,5 +1,6 @@
 import { PAKISTANI_RECIPES, type LocalRecipe } from "@/data/pakistani";
 import type { RawMeal } from "./mealdb-map";
+import { formatMinutes } from "./text";
 import type { Recipe } from "./types";
 
 const UNSPLASH = "https://images.unsplash.com/photo-";
@@ -16,14 +17,10 @@ export function unsplashCredit(username: string) {
   };
 }
 
-import { formatMinutes } from "./text";
-
-export { formatMinutes };
-
 export function isoDuration(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  return `PT${h ? `${h}H` : ""}${m ? `${m}M` : ""}` || "PT0M";
+  return `PT${h ? `${h}H` : ""}${m || !h ? `${m}M` : ""}`;
 }
 
 export const LOCAL_CUISINE = "Pakistan";
@@ -48,7 +45,7 @@ export function toRawMeal(r: LocalRecipe): RawMeal {
     strTags: r.tags.join(","),
     bbMinutes: r.minutes,
   };
-  r.ingredients.slice(0, 20).forEach((ing, n) => {
+  r.ingredients.forEach((ing, n) => {
     raw[`strIngredient${n + 1}`] = ing.name;
     raw[`strMeasure${n + 1}`] = ing.measure;
   });

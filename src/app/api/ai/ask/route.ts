@@ -48,6 +48,7 @@ export async function POST(request: Request) {
   if (mode === "mock") return streamMock(mockAnswer(question, recipe.title));
 
   try {
+    const signal = deadline(request, 40_000);
     let lastError: unknown;
     const start = (modelId: string, providerOptions: ProviderOptions) =>
       streamText({
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
         temperature: 0.5,
         maxRetries: 0,
         providerOptions,
-        abortSignal: deadline(request, 40_000),
+        abortSignal: signal,
         onError: ({ error }) => {
           lastError = error;
           console.error(`[ai/ask] ${modelId} stream error`, error);
@@ -96,11 +97,14 @@ export async function POST(request: Request) {
       async pull(controller) {
         try {
           const next = await reader.next();
-          if (next.done) controller.close();
+          // The text also just ends when Google drops the connection or time runs out. Break the
+          // response then, so the page says the answer isn't finished.
+          if (next.done && (lastError || signal.aborted)) controller.error(new Error("The answer was cut off"));
+          else if (next.done) controller.close();
           else controller.enqueue(encoder.encode(next.value));
         } catch (error) {
           console.error("[ai/ask] stream failed", error);
-          controller.close();
+          controller.error(error);
         }
       },
       async cancel() {

@@ -1,4 +1,4 @@
-import { parseIngredientLine } from "../ingredients";
+import { parseIngredientLine, splitSteps } from "../ingredients";
 import { decodeEntities, formatDuration, hostname, plainText } from "../text";
 import type { Recipe } from "../types";
 
@@ -93,23 +93,45 @@ function imageUrl(value: Json | undefined, base: string): string | undefined {
   }
 }
 
-function instructionSteps(value: Json | undefined, depth = 0): string[] {
-  if (value === undefined || value === null || depth > 5) return [];
-  if (typeof value === "string") {
-    return plainText(value)
-      .split(/\n+/)
-      .map((s) => s.replace(/^(?:step\s*\d+\s*[:.)-]?|\d+\s*[.)])\s*/i, "").trim())
-      .filter(Boolean);
+/** Text with every paragraph and list item on its own line. */
+function linesOf(html: string): string[] {
+  const text = plainText(html.replace(/<\/?(?:p|li|ol|ul|div|h[1-6]|section|tr)\b[^>]*>/gi, "<br>"));
+  return splitNumbered(text)
+    .split(/\n+/)
+    .map((s) => s.replace(/^(?:step\s*\d+\s*[:.)-]?|\d+\s*[.)])\s*/i, "").trim())
+    .filter(Boolean);
+}
+
+/** "1. Wash it. 2. Boil it." → one step per line. */
+function splitNumbered(text: string): string {
+  if (!/^1[.)]\s/.test(text)) return text;
+  let out = "";
+  let rest = text;
+  for (let n = 2; ; n++) {
+    const next = new RegExp(`\\s${n}[.)]\\s+(?=\\p{Lu})`, "u").exec(rest);
+    if (!next) return out + rest;
+    out += `${rest.slice(0, next.index)}\n`;
+    rest = rest.slice(next.index + 1);
   }
-  if (Array.isArray(value)) return value.flatMap((v) => instructionSteps(v, depth + 1));
+}
+
+function instructionLines(value: Json | undefined, depth = 0): string[] {
+  if (value === undefined || value === null || depth > 5) return [];
+  if (typeof value === "string") return linesOf(value);
+  if (Array.isArray(value)) return value.flatMap((v) => instructionLines(v, depth + 1));
   if (isObject(value)) {
     if (hasType(value, "HowToSection") || value.itemListElement !== undefined) {
-      return instructionSteps(value.itemListElement ?? null, depth + 1);
+      return instructionLines(value.itemListElement ?? null, depth + 1);
     }
-    const t = text(value.text ?? value.name ?? null);
-    return t ? [t] : [];
+    return instructionLines(value.text ?? value.name ?? null, depth + 1);
   }
   return [];
+}
+
+function instructionSteps(value: Json | undefined): string[] {
+  const lines = instructionLines(value);
+  // Some sites publish the whole method as one paragraph.
+  return lines.length === 1 ? splitSteps(lines[0]!) : lines;
 }
 
 function list(value: Json | undefined): string[] {
@@ -204,7 +226,9 @@ export function extractRecipe(html: string, pageUrl: string): Recipe | null {
 
 /** The page's title, used to offer an AI version when a page has no recipe data. */
 export function pageTitle(html: string): string | undefined {
-  const og = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i.exec(html)?.[1];
-  const title = og ?? /<title[^>]*>([^<]+)<\/title>/i.exec(html)?.[1];
+  const meta = html.match(/<meta\b[^>]*>/gi)?.find((tag) => /\bproperty\s*=\s*["']?og:title\b/i.test(tag));
+  const content = meta && /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(meta);
+  const og = content ? (content[1] ?? content[2]) : undefined;
+  const title = og || /<title[^>]*>([^<]+)<\/title>/i.exec(html)?.[1];
   return title ? plainText(title).slice(0, 120) : undefined;
 }

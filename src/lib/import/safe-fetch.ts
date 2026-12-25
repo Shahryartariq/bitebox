@@ -90,6 +90,28 @@ export interface FetchedPage {
   html: string;
 }
 
+/** What went wrong while connecting or reading, in words the visitor can use. */
+function networkError(error: unknown): ImportError {
+  const { name, cause } = error as { name?: string; cause?: { code?: string } };
+  if (cause?.code === "EBLOCKED")
+    return new ImportError("blocked-address", "That address isn't on the public internet.");
+  if (name === "TimeoutError" || name === "AbortError" || cause?.code === "UND_ERR_BODY_TIMEOUT") {
+    return new ImportError("timeout", "The page took too long to load.");
+  }
+  return new ImportError("network", "The page couldn't be reached.");
+}
+
+/** Decodes a page with the character set it names, in its headers or its first lines. */
+function decodePage(bytes: Buffer, contentType: string): string {
+  const named = /charset\s*=\s*["']?([\w-]+)/i;
+  const label = (named.exec(contentType) ?? named.exec(bytes.subarray(0, 2048).toString("latin1")))?.[1] ?? "utf-8";
+  try {
+    return new TextDecoder(label).decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+
 /** Fetch a public web page, following a few redirects, with size and time limits. */
 export async function fetchPublicPage(raw: string): Promise<FetchedPage> {
   let url = validateUrl(raw);
@@ -109,13 +131,7 @@ export async function fetchPublicPage(raw: string): Promise<FetchedPage> {
         },
       });
     } catch (error) {
-      const cause = (error as { cause?: { code?: string } }).cause;
-      if (cause?.code === "EBLOCKED")
-        throw new ImportError("blocked-address", "That address isn't on the public internet.");
-      if ((error as Error).name === "TimeoutError" || (error as Error).name === "AbortError") {
-        throw new ImportError("timeout", "The page took too long to load.");
-      }
-      throw new ImportError("network", "The page couldn't be reached.");
+      throw networkError(error);
     }
 
     if (res.status >= 300 && res.status < 400) {
@@ -145,7 +161,9 @@ export async function fetchPublicPage(raw: string): Promise<FetchedPage> {
     const chunks: Uint8Array[] = [];
     let size = 0;
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await reader.read().catch((error: unknown) => {
+        throw networkError(error);
+      });
       if (done) break;
       size += value.byteLength;
       if (size > MAX_BYTES) {
@@ -154,8 +172,7 @@ export async function fetchPublicPage(raw: string): Promise<FetchedPage> {
       }
       chunks.push(value);
     }
-    const html = new TextDecoder("utf-8", { fatal: false }).decode(Buffer.concat(chunks));
-    return { url: url.toString(), html };
+    return { url: url.toString(), html: decodePage(Buffer.concat(chunks), type) };
   }
   throw new ImportError("http-error", "The page redirected too many times.");
 }

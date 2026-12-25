@@ -3,8 +3,10 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { ListingPage } from "@/components/listing-page";
 import { PAKISTAN_BANNER } from "@/data/pakistani";
 import { CUISINE_WORDS } from "@/lib/cuisine-names";
+import { unsplashAt } from "@/lib/images";
 import { LOCAL_CUISINE, unsplashCredit, unsplashUrl } from "@/lib/local-recipes";
 import { getCuisine } from "@/lib/mealdb";
+import { pageMetadata } from "@/lib/page-metadata";
 import { slugify } from "@/lib/text";
 
 /** "/cuisine/indian" → "/cuisine/india", when the word belongs to exactly one country. */
@@ -26,11 +28,13 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const data = await getCuisine((await params).slug).catch(() => null);
   if (!data) return { title: "Cuisine not found" };
   const { cuisine } = data;
-  return {
-    title: cuisine.name === LOCAL_CUISINE ? "Pakistani recipes" : `${cuisine.name} recipes`,
-    description: `${cuisine.count} recipes from ${cuisine.name}, with swaps and tips from the AI kitchen helper.`,
-    alternates: { canonical: `/cuisine/${cuisine.slug}` },
-  };
+  const isPakistan = cuisine.name === LOCAL_CUISINE;
+  return pageMetadata({
+    title: isPakistan ? "Pakistani recipes" : `${cuisine.name} recipes`,
+    description: `${cuisine.count} ${cuisine.count === 1 ? "recipe" : "recipes"} from ${cuisine.name}, with swaps and tips from the AI kitchen helper.`,
+    path: `/cuisine/${cuisine.slug}`,
+    image: isPakistan ? { url: unsplashAt(unsplashUrl(PAKISTAN_BANNER.id), 1200, 630 / 1200), alt: "" } : undefined,
+  });
 }
 
 export default async function CuisinePage({ params }: { params: Params }) {

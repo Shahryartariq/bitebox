@@ -1,6 +1,6 @@
-import { isBasicIngredient, isFreeIngredient, pantryCovers } from "./ingredients";
+import { pantryMatcher } from "./ingredients";
 import type { MealRecord } from "./mealdb-map";
-import { KNOWN_SPELLINGS, normalize, tokens } from "./text";
+import { KNOWN_SPELLINGS, normalize, tokens, wantsQuick } from "./text";
 import type { RecipeSummary } from "./types";
 
 /** The most ingredients a "what I have" list holds. */
@@ -11,6 +11,15 @@ export interface SearchHit {
   score: number;
 }
 
+/** Recipes that take up to half an hour, fastest first. */
+function quickMeals(records: MealRecord[], limit: number): SearchHit[] {
+  return records
+    .filter((r) => r.summary.minutes && r.summary.minutes <= 30)
+    .sort((a, b) => a.summary.minutes! - b.summary.minutes!)
+    .slice(0, limit)
+    .map((r) => ({ recipe: r.summary, score: 0 }));
+}
+
 /**
  * Rank meals for a free-text query. Name matches beat ingredient matches, which beat
  * cuisine/category/tag matches. Every query word must match somewhere.
@@ -18,7 +27,7 @@ export interface SearchHit {
 export function searchMeals(records: MealRecord[], query: string, limit = Infinity): SearchHit[] {
   const words = tokens(query);
   const phrase = normalize(query);
-  if (!words.length) return [];
+  if (!words.length) return wantsQuick(query) ? quickMeals(records, limit) : [];
 
   const hits: SearchHit[] = [];
   for (const record of records) {
@@ -148,16 +157,17 @@ export function matchPantry(records: MealRecord[], pantry: string[], limit = Inf
   const items = [...new Set(pantry.map((p) => p.trim()).filter(Boolean))];
   if (!items.length) return [];
 
+  const matchers = items.map(pantryMatcher);
   const hits: Array<PantryHit & { used: number }> = [];
   for (const record of records) {
-    const used = items.filter((item) => record.ingredients.some((name) => pantryCovers(item, name))).length;
+    const used = matchers.filter((covers) => record.pantry.some(covers)).length;
     if (!used) continue;
     const have: string[] = [];
     const missing: string[] = [];
-    for (const name of record.ingredients) {
-      if (isFreeIngredient(name) || isBasicIngredient(name)) continue;
-      if (items.some((item) => pantryCovers(item, name))) have.push(name);
-      else missing.push(name);
+    for (const ingredient of record.pantry) {
+      if (ingredient.assumed) continue;
+      if (matchers.some((covers) => covers(ingredient))) have.push(ingredient.name);
+      else missing.push(ingredient.name);
     }
     hits.push({ recipe: record.summary, have, missing, used });
   }
@@ -173,7 +183,7 @@ export function matchPantry(records: MealRecord[], pantry: string[], limit = Inf
 /** Split "chicken, rice and onion" into ["chicken", "rice", "onion"]. */
 export function parsePantryInput(input: string): string[] {
   return input
-    .split(/,|;|\band\b|\n|\+/i)
+    .split(/[,;،؛\n+]|\band\b|\sاور\s/i)
     .map((s) => s.replace(/\s+/g, " ").trim().toLowerCase())
     .filter((s) => s.length > 1 && s.length <= 40)
     .slice(0, PANTRY_MAX);

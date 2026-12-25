@@ -180,7 +180,7 @@ export function SearchBox({
                         e.stopPropagation();
                         remove(item);
                       }}
-                      className="-mr-1 grid size-5 place-items-center rounded-full hover:bg-black/15"
+                      className="-my-1 -mr-1.5 grid size-6 place-items-center rounded-full hover:bg-black/15"
                       aria-label={`Remove ${item}`}
                     >
                       <svg viewBox="0 0 12 12" className="size-2.5" aria-hidden="true">
@@ -225,7 +225,7 @@ export function SearchBox({
               <button
                 type="button"
                 onClick={clear}
-                className="text-sm font-semibold text-muted underline hover:text-ink"
+                className="py-1 text-sm font-semibold text-muted underline hover:text-ink"
               >
                 Clear list
               </button>

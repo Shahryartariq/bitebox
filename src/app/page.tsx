@@ -1,4 +1,7 @@
+import { getImageProps } from "next/image";
 import Link from "next/link";
+import { FirstPhoto } from "@/components/first-photo";
+import { JsonLd } from "@/components/json-ld";
 import { ROW_ITEM, RecipeCard, RecipeRow } from "@/components/recipe-card";
 import { RecentRow } from "@/components/recent-row";
 import { SearchBox } from "@/components/search-box";
@@ -6,15 +9,19 @@ import { PAKISTANI_RECIPES } from "@/data/pakistani";
 import { LOCAL_CUISINE, unsplashUrl } from "@/lib/local-recipes";
 import { responsiveImage } from "@/lib/images";
 import { getCatalog, getCategories, getCuisines, getDailyPicks } from "@/lib/mealdb";
-import { SITE_DESCRIPTION } from "@/lib/site";
+import { retrySoon } from "@/lib/retry-soon";
+import { pageMetadata } from "@/lib/page-metadata";
+import { siteJsonLd } from "@/lib/seo";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE } from "@/lib/site";
 import type { Category, Cuisine, RecipeSummary } from "@/lib/types";
 
 export const revalidate = 3600;
 
-export const metadata = {
-  alternates: { canonical: "/" },
+export const metadata = pageMetadata({
+  shareTitle: `${SITE_NAME}: ${SITE_TAGLINE}`,
   description: SITE_DESCRIPTION,
-};
+  path: "/",
+});
 
 const pakistani: RecipeSummary[] = PAKISTANI_RECIPES.map((r) => ({
   id: r.id,
@@ -59,19 +66,20 @@ async function loadHome(): Promise<{
 } | null> {
   try {
     const [picks, cuisines, categories, catalog] = await Promise.all([
-      getDailyPicks(12),
+      getDailyPicks(8),
       getCuisines(),
       getCategories(),
       getCatalog(),
     ]);
     return {
-      picks: picks.filter((p) => p.cuisine !== LOCAL_CUISINE).slice(0, 8),
+      picks,
       cuisines,
       categories,
       total: catalog.records.length,
     };
   } catch (error) {
     console.error("[home] recipes unavailable", error);
+    await retrySoon();
     return null;
   }
 }
@@ -88,6 +96,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd data={siteJsonLd()} />
       <section className="bg-surface-2">
         <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-10 sm:px-6 md:pt-14 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div>
@@ -103,19 +112,18 @@ export default async function HomePage() {
 
           <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-2" aria-hidden="true">
             <div className="relative aspect-square overflow-hidden rounded-2xl bg-surface-3 lg:row-span-2 lg:aspect-auto">
-              <img
+              <FirstPhoto
                 src={COLLAGE[0]!.image.src}
                 srcSet={COLLAGE[0]!.image.srcSet}
                 sizes={COLLAGE[0]!.image.sizes}
                 alt=""
                 width={600}
                 height={750}
-                fetchPriority="high"
                 className="absolute inset-0 size-full object-cover"
               />
             </div>
             {COLLAGE.slice(1, 3).map((r) => (
-              <img
+              <FirstPhoto
                 key={r.id}
                 src={r.image.src}
                 srcSet={r.image.srcSet}
@@ -123,6 +131,7 @@ export default async function HomePage() {
                 alt=""
                 width={450}
                 height={450}
+                fetchPriority="auto"
                 className="aspect-square size-full rounded-2xl bg-surface-3 object-cover"
               />
             ))}
@@ -185,11 +194,8 @@ export default async function HomePage() {
                   >
                     {c.image ? (
                       <img
-                        src={c.image}
+                        {...getImageProps({ src: c.image, alt: "", width: 88, height: 55, loading: "lazy" }).props}
                         alt=""
-                        width={160}
-                        height={100}
-                        loading="lazy"
                         className="h-11 w-auto object-contain sm:h-14"
                       />
                     ) : null}

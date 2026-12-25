@@ -12,6 +12,40 @@ export class AiError extends Error {
   }
 }
 
+type Fields = Record<string, unknown>;
+const isObject = (v: unknown): v is Fields => typeof v === "object" && v !== null;
+const allText = (v: Fields, keys: string[]) => keys.every((k) => typeof v[k] === "string");
+
+function isSubstituteResult(v: unknown): v is SubstituteResult {
+  if (!isObject(v) || !Array.isArray(v.options) || !v.options.length) return false;
+  return v.options.every((o) => isObject(o) && allText(o, ["swap", "amount", "how", "effect", "fit"]));
+}
+
+function isGeneratedRecipe(v: unknown): v is GeneratedRecipe {
+  if (!isObject(v) || !allText(v, ["title", "summary", "servings", "totalTime"])) return false;
+  const { ingredients, steps, tips } = v;
+  if (!Array.isArray(ingredients) || !Array.isArray(steps) || !Array.isArray(tips)) return false;
+  return (
+    ingredients.every((i) => isObject(i) && allText(i, ["measure", "name"])) &&
+    [...steps, ...tips].every((s) => typeof s === "string")
+  );
+}
+
+/**
+ * The answer, checked: a proxy page or a cut-off reply must end in a message, not a broken page.
+ * (No zod here, to keep it out of the browser bundle.)
+ */
+async function checkedJson<T>(res: Response, isRight: (v: unknown) => v is T): Promise<T> {
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+  }
+  if (!isRight(data)) throw new AiError("The answer came back incomplete. Please try again.", 502);
+  return data;
+}
+
 async function errorFrom(res: Response): Promise<AiError> {
   let message = "Something went wrong. Please try again.";
   try {
@@ -91,7 +125,7 @@ export async function fetchSubstitutes(
     throw new AiError("You seem to be offline. Check your connection and try again.", 0);
   });
   if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as SubstituteResult;
+  return checkedJson(res, isSubstituteResult);
 }
 
 export async function fetchAiRecipe(
@@ -109,5 +143,5 @@ export async function fetchAiRecipe(
     throw new AiError("You seem to be offline. Check your connection and try again.", 0);
   });
   if (!res.ok) throw await errorFrom(res);
-  return (await res.json()) as GeneratedRecipe;
+  return checkedJson(res, isGeneratedRecipe);
 }

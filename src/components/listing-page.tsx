@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { RecipeSummary } from "@/lib/types";
 import { JsonLd } from "./json-ld";
+import { FirstPhoto } from "./first-photo";
 import { RecipeCard, RecipeGrid } from "./recipe-card";
 import { responsiveImage } from "@/lib/images";
 import { breadcrumbJsonLd } from "@/lib/seo";
@@ -36,14 +37,13 @@ export function ListingPage({
       </nav>
       {banner && bannerImage ? (
         <figure className="mt-5">
-          <img
+          <FirstPhoto
             src={bannerImage.src}
             srcSet={bannerImage.srcSet}
             sizes={bannerImage.sizes}
             alt=""
             width={1600}
             height={533}
-            fetchPriority="high"
             className="aspect-[3/1] w-full rounded-3xl object-cover sm:aspect-[4/1]"
           />
           <figcaption className="mt-2 text-xs text-muted">
