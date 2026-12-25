@@ -17,11 +17,20 @@ export default function PrivacyPage() {
         <p>Bitebox has no accounts and doesn&apos;t ask for your name or email.</p>
         <h2>Stored in your browser</h2>
         <ul>
-          <li>Saved recipes, including AI recipes you choose to save.</li>
-          <li>Your &ldquo;What I have&rdquo; ingredient list.</li>
+          <li>Recipes you save, and the last 20 recipes AI wrote for you.</li>
+          <li>Your &ldquo;Use what I have&rdquo; ingredient list and your shopping list.</li>
+          <li>Your notes on recipes, and how many times you&apos;ve made them.</li>
+          <li>The last 12 recipes you opened. You can clear these on the home page.</li>
+          <li>
+            Where you are in a recipe you&apos;re cooking: amounts, ticks, swaps, the step you&apos;re on and running
+            timers. These are dropped after a day.
+          </li>
           <li>Your light or dark theme choice.</li>
         </ul>
-        <p>These stay on your device. Clearing your browser data removes them.</p>
+        <p>
+          These stay on your device and aren&apos;t sent to Bitebox, except what&apos;s needed when you search with your
+          ingredients or ask AI. Clearing your browser data removes them.
+        </p>
         <h2>Sent to the server</h2>
         <ul>
           <li>Your searches and pasted links, to find and import recipes.</li>

@@ -69,6 +69,17 @@ const SEARCH_SYNONYMS: Record<string, string> = {
   chole: "chickpea",
   chawal: "rice",
   murgh: "chicken",
+  murghi: "chicken",
+  mutton: "lamb",
+  gosht: "lamb",
+  bakra: "lamb",
+  kadhai: "karahi",
+  kadai: "karahi",
+  karhai: "karahi",
+  pulao: "pilaf",
+  pulav: "pilaf",
+  pilau: "pilaf",
+  plov: "pilaf",
   // Roman Urdu names for ingredients, so "aloo" finds potato recipes and the other way round.
   aloo: "potato",
   alu: "potato",
@@ -103,8 +114,8 @@ const SEARCH_SYNONYMS: Record<string, string> = {
   machli: "fish",
   machhli: "fish",
   jhinga: "prawn",
-  keema: "mince",
-  qeema: "mince",
+  masoor: "lentil",
+  moong: "lentil",
   namak: "salt",
   cheeni: "sugar",
   doodh: "milk",
@@ -117,10 +128,32 @@ const SEARCH_SYNONYMS: Record<string, string> = {
   saunf: "fennel",
   imli: "tamarind",
   sabzi: "vegetable",
+  pudina: "mint",
+  podina: "mint",
+  nimbu: "lemon",
+  kaddu: "pumpkin",
+  shaljam: "turnip",
+  sooji: "semolina",
+  suji: "semolina",
+  seviyan: "vermicelli",
+  sewaiyan: "vermicelli",
 };
 
+/** Every spelling search already understands; also used to correct typos. */
+export const KNOWN_SPELLINGS: readonly string[] = Object.keys(SEARCH_SYNONYMS);
+
+const GROUND_MEAT = /\b(?:minced|ground) (beef|lamb|mutton|goat|pork|chicken|turkey|veal|meat|gosht)\b/g;
+
+/**
+ * "ground beef", "minced beef", "beef mince" and "beef keema" are the same thing. Only for meat:
+ * "ground cumin" and "minced garlic" are not keema, and neither are mince pies.
+ */
+function foldMince(text: string): string {
+  return text.replace(GROUND_MEAT, "$1 keema").replace(/\b(?:mince|qeema|kheema)\b(?! pies?\b)/g, "keema");
+}
+
 export function tokens(input: string): string[] {
-  return normalize(input)
+  return foldMince(normalize(input))
     .split(" ")
     .filter((t) => t && !STOP_WORDS.has(t))
     .map((t) => SEARCH_SYNONYMS[t] ?? t)
@@ -132,6 +165,15 @@ export function looksLikeUrl(input: string): boolean {
   const value = input.trim();
   if (/\s/.test(value)) return false;
   return /^https?:\/\//i.test(value) || /^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\/\S*/i.test(value);
+}
+
+/**
+ * The link in what someone pasted. Phones often share a title and a link together
+ * ("Chicken karahi https://…"), so a full address inside other text counts too.
+ */
+export function findUrl(input: string): string | undefined {
+  if (looksLikeUrl(input)) return toUrl(input);
+  return /https?:\/\/[^\s<>"]+/i.exec(input)?.[0].replace(/[).,;!?]+$/, "");
 }
 
 export function toUrl(input: string): string {

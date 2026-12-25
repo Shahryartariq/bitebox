@@ -43,7 +43,7 @@ export function useKitchenHelper(recipe: RecipeRef, cooking?: CookingInput) {
     async (text: string, from: string) => {
       const content = text.trim().slice(0, 500);
       if (!content || controllerRef.current) return;
-      const history: ChatMessage[] = [...messagesRef.current, { role: "user" as const, content }].slice(-8);
+      const history: ChatMessage[] = [...messagesRef.current, { role: "user" as const, content }];
       setMessages(history);
       setQuestion("");
       setError(null);
@@ -60,14 +60,15 @@ export function useKitchenHelper(recipe: RecipeRef, cooking?: CookingInput) {
       };
       try {
         const answer = await askKitchenHelper(recipe, history, onText, controller.signal, cooking);
-        setMessages([...history, { role: "assistant", content: answer.slice(0, 1200) }]);
+        setMessages([...history, { role: "assistant", content: answer.trim() }]);
         setAnnounce("Answer ready.");
       } catch (err) {
         const stopped = (err as Error).name === "AbortError";
-        if (stopped && partial.trim()) {
-          // Keep what already arrived when the cook presses Stop.
-          setMessages([...history, { role: "assistant", content: `${partial.trim().slice(0, 1150)} …` }]);
-          setAnnounce("Answer stopped.");
+        if (partial.trim()) {
+          // Keep what already arrived when the cook presses Stop or the connection drops.
+          setMessages([...history, { role: "assistant", content: `${partial.trim()} …` }]);
+          if (stopped) setAnnounce("Answer stopped.");
+          else setError("The connection dropped before the answer was finished. Ask again to get all of it.");
         } else {
           if (!stopped) setError(err instanceof AiError ? err.message : "The AI couldn't answer. Please try again.");
           setMessages(history.slice(0, -1));

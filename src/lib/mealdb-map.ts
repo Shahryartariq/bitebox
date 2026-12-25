@@ -125,7 +125,7 @@ export function toRecord(meal: RawMeal): MealRecord {
     ingredients,
     tags,
     nameWords: tokens(`${summary.title} ${clean(meal.strMealAlternate)}`),
-    ingredientWords: tokens(ingredients.join(" ")),
+    ingredientWords: ingredients.flatMap(tokens),
     otherWords: tokens(
       [summary.cuisine, ...cuisineWords(summary.cuisine), summary.category, clean(meal.strArea), ...tags]
         .filter(Boolean)

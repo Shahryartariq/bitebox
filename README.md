@@ -10,13 +10,15 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 
 ## What it does
 
-- **Search by dish, ingredient, cuisine or course.** About 800 recipes from [TheMealDB](https://www.themealdb.com), indexed on the server and ranked so title matches come before ingredient matches. Plurals and spelling variants match ("tomatoes" finds "tomato", "eggplant" finds "aubergine").
-- **Pakistani recipes.** Biryani, chicken karahi, nihari, haleem, chapli and seekh kebabs, aloo gosht, daal chawal, chana chaat, pakoras, aloo paratha, chicken tikka, bhindi, kheer and gulab jamun, written for home kitchens with times and servings. Search understands other spellings ("kabab", "pakoray", "khichra").
-- **Cook with what you have.** Add the ingredients in your kitchen and Bitebox ranks recipes by how many of them each one uses and how little else you'd need to buy. The list is remembered in your browser.
+- **Search by dish, ingredient, cuisine or course.** About 800 recipes from [TheMealDB](https://www.themealdb.com), indexed on the server and ranked so title matches come before ingredient matches. Plurals and spelling variants match ("tomatoes" finds "tomato", "eggplant" finds "aubergine"). When nothing matches, typos are corrected ("chiken biryanni") and the page says so.
+- **Pakistani recipes.** Biryani, chicken karahi, nihari, haleem, chapli and seekh kebabs, aloo gosht, daal chawal, chana chaat, pakoras, aloo paratha, chicken tikka, bhindi, kheer and gulab jamun, written for home kitchens with times and servings. Search understands other spellings ("kabab", "pakoray", "khichra") and Roman Urdu ("aloo", "gosht", "keema").
+- **Cook with what you have.** Add the ingredients in your kitchen and Bitebox ranks recipes by how many of them each one uses and how little else you'd need to buy. The list is remembered in your browser, and opening someone else's link doesn't replace it.
 - **Import a recipe from any site.** Paste a link and Bitebox reads the schema.org Recipe data most food sites publish, then shows it in the same view with a link back to the publisher.
 - **Swap a missing ingredient.** Each ingredient has a "Don't have it?" button that suggests replacements with amounts for this recipe, how to use them, and how the taste or texture changes.
 - **Ask the kitchen helper.** One-tap questions (spicier, creamier, no oil, no salt, vegetarian, lighter, faster, what to serve with it) or your own question. Answers stream in as they're written.
 - **Let AI write it.** When a search finds nothing, Bitebox can write a recipe for it, using what you have.
+- **Cook mode.** One step at a time in large text, with the ingredients each step needs, timers, and the screen kept on. Timers keep running and ringing on every page and after a reload, and your amounts, ticks, swaps and current step are kept for a day.
+- **Shopping list.** Add what's missing from a recipe, sorted by shop section, and send it on WhatsApp. Switch to Double later and one tap updates the amounts.
 - **Made for the kitchen.** Half, double or triple the amounts with proper kitchen fractions, tick off what you have, save recipes without an account, print a clean copy, light and dark themes, works on phones.
 
 ![Pakistani favourites on the home page](docs/screenshots/pakistani.jpg)
@@ -51,6 +53,10 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 - follows at most four redirects, checking each one, and stops at 9 seconds or 3 MB.
 
 Imported recipes are cached for an hour, aren't stored, and their pages are `noindex`.
+
+**When something is slow or down.** A line at the top shows that the next page is loading. Offline, the page you're on stays and says what won't work. If TheMealDB doesn't answer, an instance keeps serving the last catalog it loaded; without one, search and the Pakistani pages still work from Bitebox's own recipes.
+
+**What the browser keeps.** There are no accounts: saved recipes, the last 20 AI recipes, notes, lists, timers and cooking progress live in `localStorage` (see `src/lib/client/storage.ts` and the privacy page).
 
 **AI.** The kitchen helper never trusts recipe text from the browser for database or imported recipes: the server loads the recipe again by id or URL and builds the prompt itself. Prompts tell the model to treat recipe text as data, put food safety first and flag allergens. Swaps and AI recipes use structured output validated with Zod. Every AI route checks the request's origin, limits body size, and is rate limited per visitor (a daily-rotating hash of the IP, never the raw address) plus a site-wide daily budget so a traffic spike can't run up the Gemini bill.
 
@@ -96,7 +102,7 @@ BITEBOX_SAMPLE_DATA=1 BITEBOX_AI_MOCK=1 npm run build
 npx playwright test                                   # browser tests, desktop and phone
 ```
 
-The browser tests cover search, "what I have", scaling, swaps, the kitchen helper, saving, AI recipes, the importer's address checks, themes, accessibility (axe, light and dark) on every page, phone layouts, security headers, structured data and the AI endpoints' input checks.
+The browser tests cover search, "what I have", scaling, swaps, the kitchen helper, saving, AI recipes, timers and cooking progress across pages, slow and lost connections, the importer's address checks, themes, accessibility (axe, light and dark) on every page, phone layouts, security headers, structured data and the AI endpoints' input checks.
 
 ## Before making money from it
 

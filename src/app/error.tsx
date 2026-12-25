@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-export default function ErrorPage({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ErrorPage({ retry }: { error: Error & { digest?: string }; retry: () => void }) {
   return (
     <div className="mx-auto max-w-3xl px-4 pt-16 sm:px-6">
       <h1 className="text-4xl sm:text-5xl">Something burned</h1>
@@ -11,7 +11,7 @@ export default function ErrorPage({ reset }: { error: Error & { digest?: string 
         moment.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
-        <button type="button" onClick={reset} className="btn btn-primary">
+        <button type="button" onClick={() => retry()} className="btn btn-primary">
           Try again
         </button>
         <Link href="/" className="btn btn-quiet">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
+import { PANTRY_MAX } from "../search";
 import type { Recipe } from "../types";
 
 /**
@@ -18,7 +19,7 @@ function getRaw(key: string): string | null {
   }
 }
 
-function read<T>(key: string, fallback: T): T {
+export function read<T>(key: string, fallback: T): T {
   try {
     const raw = getRaw(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
@@ -27,7 +28,7 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown) {
+export function write(key: string, value: unknown) {
   const raw = JSON.stringify(value);
   try {
     window.localStorage.setItem(key, raw);
@@ -54,7 +55,7 @@ function subscribe(callback: () => void) {
   return () => window.removeEventListener("storage", callback);
 }
 
-function useStored<T>(key: string, fallback: T): [T, (next: T) => void] {
+export function useStored<T>(key: string, fallback: T): [T, (next: T) => void] {
   const value = useSyncExternalStore(
     subscribe,
     () => snapshot(key, fallback),
@@ -80,8 +81,6 @@ export interface SavedRecipe {
 
 const EMPTY_SAVED: SavedRecipe[] = [];
 const EMPTY_PANTRY: string[] = [];
-/** The most ingredients a pantry list holds (search reads the same number). */
-export const PANTRY_MAX = 20;
 
 export function useSaved() {
   const [saved, setSaved] = useStored<SavedRecipe[]>(SAVED_KEY, EMPTY_SAVED);
@@ -104,7 +103,16 @@ export function useSaved() {
     (key: string) => setSaved(read<SavedRecipe[]>(SAVED_KEY, []).filter((s) => s.key !== key)),
     [setSaved],
   );
-  return { saved: list, isSaved, toggle, remove };
+  /** Put a removed recipe back where it was. */
+  const restore = useCallback(
+    (item: SavedRecipe, index: number) => {
+      const current = read<SavedRecipe[]>(SAVED_KEY, []);
+      if (current.some((s) => s.key === item.key)) return;
+      setSaved([...current.slice(0, index), item, ...current.slice(index)]);
+    },
+    [setSaved],
+  );
+  return { saved: list, isSaved, toggle, remove, restore };
 }
 
 export function usePantry() {
@@ -122,17 +130,19 @@ export function usePantry() {
     },
     [setPantry],
   );
-  const replace = useCallback(
-    (items: string[]) =>
-      setPantry([...new Set(items.map((i) => i.trim().toLowerCase().slice(0, 40)))].slice(0, PANTRY_MAX)),
-    [setPantry],
+  /** Take over the ingredients from a shared link, but never overwrite a list someone already has. */
+  const adopt = useCallback(
+    (items: string[]) => {
+      if (!read<string[]>(PANTRY_KEY, []).length) add(items);
+    },
+    [add],
   );
   const remove = useCallback(
     (item: string) => setPantry(read<string[]>(PANTRY_KEY, []).filter((p) => p !== item)),
     [setPantry],
   );
   const clear = useCallback(() => setPantry([]), [setPantry]);
-  return { pantry: list, add, remove, clear, replace };
+  return { pantry: list, add, remove, clear, adopt };
 }
 
 export const LIST_KEY = "bitebox:list";
@@ -156,24 +166,45 @@ export function useShoppingList() {
   const [stored, setList] = useStored<ListItem[]>(LIST_KEY, EMPTY_LIST);
   const items = Array.isArray(stored) ? stored : EMPTY_LIST;
 
-  /** Adds items, skipping ones already on the list for the same recipe. Returns how many were added. */
+  /**
+   * Adds items. One that's already on the list for the same recipe isn't added twice; its amount
+   * changes instead (after switching to Double, for example).
+   */
   const add = useCallback(
     (next: Array<Pick<ListItem, "text" | "name" | "recipe">>) => {
       const current = read<ListItem[]>(LIST_KEY, []);
       const now = Date.now();
-      const fresh = next
-        .map((item) => ({ ...item, text: item.text.trim().slice(0, 120), name: item.name.trim().slice(0, 120) }))
-        .filter((item) => item.text)
-        .filter(
-          (item) =>
-            !current.some(
-              (c) =>
-                !c.done && c.name.toLowerCase() === item.name.toLowerCase() && c.recipe?.href === item.recipe?.href,
-            ),
-        )
-        .map((item, i) => ({ ...item, id: `${now.toString(36)}-${i}`, done: false, addedAt: now }));
-      if (fresh.length) setList([...current, ...fresh].slice(-LIST_MAX));
-      return fresh.length;
+      const list = [...current];
+      // A recipe can list butter twice, so each line on the list is matched only once.
+      const matched = new Set<string>();
+      let added = 0;
+      let updated = 0;
+      next.forEach((raw, i) => {
+        const item = { ...raw, text: raw.text.trim().slice(0, 120), name: raw.name.trim().slice(0, 120) };
+        if (!item.text) return;
+        const at = list.findIndex(
+          (c) =>
+            !c.done &&
+            !matched.has(c.id) &&
+            c.name.toLowerCase() === item.name.toLowerCase() &&
+            c.recipe?.href === item.recipe?.href,
+        );
+        const existing = list[at];
+        if (existing) {
+          matched.add(existing.id);
+          if (item.recipe && existing.text !== item.text) {
+            list[at] = { ...existing, text: item.text };
+            updated++;
+          }
+          return;
+        }
+        const id = `${now.toString(36)}-${i}`;
+        matched.add(id);
+        list.push({ ...item, id, done: false, addedAt: now });
+        added++;
+      });
+      if (added || updated) setList(list.slice(-LIST_MAX));
+      return { added, updated };
     },
     [setList],
   );
@@ -273,6 +304,95 @@ export function useCooked() {
     [setCooked],
   );
   return { cooked, markCooked, undo };
+}
+
+export const AI_KEY = "bitebox:ai";
+const AI_MAX = 20;
+
+/** An AI recipe this browser asked for. Kept so that coming back shows the same recipe, not a new one. */
+export interface KeptAiRecipe {
+  /** What was asked: see aiRequestId. */
+  request: string;
+  recipe: Recipe;
+}
+
+const EMPTY_AI: KeptAiRecipe[] = [];
+
+export function aiRequestId(prompt: string, have: string[]): string {
+  return `${prompt.trim().toLowerCase()}|${[...have].sort().join(",")}`;
+}
+
+function readAi(): KeptAiRecipe[] {
+  const list = read<KeptAiRecipe[]>(AI_KEY, EMPTY_AI);
+  return Array.isArray(list) ? list : EMPTY_AI;
+}
+
+/** The newest recipe written for this request, if this browser still has it. */
+export function findKeptAi(request: string): Recipe | undefined {
+  return readAi().find((k) => k.request === request)?.recipe;
+}
+
+export function keepAi(request: string, recipe: Recipe) {
+  const key = recipeKey(recipe);
+  const list = readAi();
+  if (list.some((k) => recipeKey(k.recipe) === key)) return;
+  write(AI_KEY, [{ request, recipe }, ...list].slice(0, AI_MAX));
+}
+
+export function useKeptAi(): KeptAiRecipe[] {
+  const [stored] = useStored<KeptAiRecipe[]>(AI_KEY, EMPTY_AI);
+  return Array.isArray(stored) ? stored : EMPTY_AI;
+}
+
+export const COOKING_KEY = "bitebox:cooking";
+const COOKING_MAX = 10;
+const COOKING_AGE = 24 * 60 * 60 * 1000;
+
+/** Where someone is with a recipe: amounts, ticks, swaps and the step they're on. */
+export interface CookSession {
+  scale: 0.5 | 1 | 2 | 3;
+  /** Only what the cook ticked or unticked; the pantry list fills in the rest. */
+  ticks: Record<number, boolean>;
+  swaps: Record<number, { swap: string; amount: string; scale: 0.5 | 1 | 2 | 3 }>;
+  /** Cook mode page: 0 is "Get ready", then the steps. */
+  page: number;
+}
+type CookSessions = Record<string, CookSession & { at: number }>;
+
+const NEW_SESSION: CookSession = { scale: 1, ticks: {}, swaps: {}, page: 0 };
+const EMPTY_SESSIONS: CookSessions = {};
+
+function readSessions(): CookSessions {
+  const all = read<CookSessions>(COOKING_KEY, EMPTY_SESSIONS);
+  return all && typeof all === "object" && !Array.isArray(all) ? all : EMPTY_SESSIONS;
+}
+
+/** Yesterday's ticks shouldn't greet someone who cooks the dish again next week. */
+export function forgetOldSessions() {
+  const all = readSessions();
+  const now = Date.now();
+  const fresh = Object.entries(all).filter(([, s]) => now - s.at < COOKING_AGE);
+  if (fresh.length < Object.keys(all).length) write(COOKING_KEY, Object.fromEntries(fresh));
+}
+
+export function useCookSession(key: string) {
+  const [stored] = useStored<CookSessions>(COOKING_KEY, EMPTY_SESSIONS);
+  const session: CookSession = stored?.[key] ? { ...NEW_SESSION, ...stored[key] } : NEW_SESSION;
+  const update = useCallback(
+    (change: (current: CookSession) => Partial<CookSession>) => {
+      const { [key]: mine, ...others } = readSessions();
+      const current = { ...NEW_SESSION, ...mine };
+      const recent = Object.entries(others)
+        .sort(([, a], [, b]) => b.at - a.at)
+        .slice(0, COOKING_MAX - 1);
+      write(COOKING_KEY, { ...Object.fromEntries(recent), [key]: { ...current, ...change(current), at: Date.now() } });
+    },
+    [key],
+  );
+  const reset = useCallback(() => {
+    write(COOKING_KEY, Object.fromEntries(Object.entries(readSessions()).filter(([k]) => k !== key)));
+  }, [key]);
+  return { session, update, reset };
 }
 
 export function recipeKey(recipe: Recipe): string {

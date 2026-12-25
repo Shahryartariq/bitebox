@@ -2,10 +2,12 @@ import "@fontsource-variable/figtree";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { BottomNav } from "@/components/bottom-nav";
+import { NavProgress, OfflineNote } from "@/components/connection";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { THEME_SCRIPT } from "@/components/theme-toggle";
 import { ThirdPartyScripts } from "@/components/third-party";
+import { TimerBar } from "@/components/timer-bar";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, siteUrl } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -22,7 +24,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#ffffff",
+  // The theme-color tag is written by THEME_SCRIPT: Next would put the light one back on every page change.
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -38,11 +40,20 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           Skip to content
         </a>
+        <NavProgress />
         <SiteHeader />
         <main id="main" className="flex-1">
           {children}
         </main>
         <SiteFooter />
+        {/* Just above the phone's tab bar: running timers, then the "You're offline" note. */}
+        <div
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(3.6rem+env(safe-area-inset-bottom))] z-30 md:bottom-0"
+          data-print="hide"
+        >
+          <TimerBar />
+          <OfflineNote />
+        </div>
         <BottomNav />
         <ThirdPartyScripts />
       </body>

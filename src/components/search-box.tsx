@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { announceNavigation, showOfflineNote } from "@/lib/client/connection";
 import { usePantry } from "@/lib/client/storage";
-import { parsePantryInput } from "@/lib/search";
-import { looksLikeUrl, toUrl } from "@/lib/text";
+import { useHydrated } from "@/lib/client/use-hydrated";
+import { PANTRY_MAX, parsePantryInput } from "@/lib/search";
+import { findUrl } from "@/lib/text";
 
 type Mode = "dish" | "have";
 
@@ -29,39 +31,57 @@ export function SearchBox({
   const [mode, setMode] = useState<Mode>(initialMode);
   const [query, setQuery] = useState(initialQuery);
   const [draft, setDraft] = useState("");
-  const { pantry, add, remove, clear, replace } = usePantry();
+  const { pantry, add, remove, clear, adopt } = usePantry();
+  const [searching, startSearch] = useTransition();
+  const hydrated = useHydrated();
 
-  // A shared or bookmarked link can list other ingredients than this browser remembers.
+  // A shared or bookmarked link can list other ingredients than this browser remembers. It fills an
+  // empty list, but a list someone made themselves stays, with a line saying what the results are for.
   const haveKey = initialHave?.join(",") ?? "";
   useEffect(() => {
-    if (haveKey && haveKey !== pantry.join(",")) replace(haveKey.split(","));
-    // Only when the address changes, not on every edit of the list.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [haveKey]);
+    if (haveKey) adopt(haveKey.split(","));
+  }, [haveKey, adopt]);
+  const sorted = (list: string[]) => [...list].sort().join(",");
+  const otherList = hydrated && initialHave && pantry.length > 0 && sorted(initialHave) !== sorted(pantry);
+  const full = pantry.length >= PANTRY_MAX;
   const inputRef = useRef<HTMLInputElement>(null);
   const id = useId();
   const hero = size === "hero";
+
+  function open(path: string) {
+    if (!navigator.onLine) return showOfflineNote();
+    announceNavigation(path);
+    startSearch(() => router.push(path));
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (mode === "dish") {
       const q = query.trim();
       if (!q) return inputRef.current?.focus();
-      if (looksLikeUrl(q)) router.push(`/import?url=${encodeURIComponent(toUrl(q))}`);
-      else router.push(`/search?q=${encodeURIComponent(q)}`);
-      return;
+      const url = findUrl(q);
+      return open(url ? `/import?url=${encodeURIComponent(url)}` : `/search?q=${encodeURIComponent(q)}`);
     }
     const extra = parsePantryInput(draft);
-    const items = [...new Set([...pantry, ...extra])];
+    const items = [...new Set([...pantry, ...extra])].slice(0, PANTRY_MAX);
     if (extra.length) add(extra);
     setDraft("");
     if (!items.length) return inputRef.current?.focus();
-    router.push(`/search?have=${encodeURIComponent(items.join(","))}`);
+    open(`/search?have=${encodeURIComponent(items.join(","))}`);
+  }
+
+  function onDraft(value: string) {
+    // A comma ends an ingredient. Read from the text, because phone keyboards don't report the key.
+    const comma = value.lastIndexOf(",");
+    if (comma < 0 || full) return setDraft(value.trimStart());
+    add(parsePantryInput(value.slice(0, comma)));
+    setDraft(value.slice(comma + 1).trimStart());
   }
 
   function onDraftKey(event: React.KeyboardEvent<HTMLInputElement>) {
-    if ((event.key === "," || event.key === "Enter") && draft.trim()) {
+    if (event.key === "Enter" && draft.trim()) {
       event.preventDefault();
+      if (full) return;
       add(parsePantryInput(draft));
       setDraft("");
     } else if (event.key === "Backspace" && !draft && pantry.length) {
@@ -117,8 +137,12 @@ export function SearchBox({
               className={`field ${hero ? "min-h-13 text-lg" : ""}`}
               maxLength={2000}
             />
-            <button type="submit" className={`btn btn-primary shrink-0 ${hero ? "min-h-13 px-6" : ""}`}>
-              Search
+            <button
+              type="submit"
+              aria-disabled={searching}
+              className={`btn btn-primary shrink-0 ${hero ? "min-h-13 px-6" : ""}`}
+            >
+              {searching ? "Searching…" : "Search"}
             </button>
           </div>
           <p className="mt-2 text-sm text-muted">
@@ -174,21 +198,28 @@ export function SearchBox({
               ref={inputRef}
               id={`${id}-have`}
               value={draft}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={(e) => onDraft(e.target.value)}
               onKeyDown={onDraftKey}
               enterKeyHint="done"
               autoComplete="off"
               placeholder={pantry.length ? "Add another ingredient" : "e.g. chicken, then press Enter"}
               className="min-w-[10rem] flex-1 bg-transparent outline-none placeholder:text-muted"
-              maxLength={120}
+              maxLength={400}
             />
           </div>
           <p className="mt-2 text-sm text-muted">
-            Add the ingredients in your kitchen, one at a time. We&apos;ll show recipes that use them.
+            {full
+              ? `That's ${PANTRY_MAX} ingredients, the most this list holds. Remove one to add another.`
+              : "Add the ingredients in your kitchen, one at a time. We'll show recipes that use them."}
           </p>
+          {otherList ? (
+            <p className="mt-2 text-sm font-semibold">
+              The results below are for {initialHave.join(", ")}. Tap Find recipes to use your own list above.
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button type="submit" className="btn btn-primary">
-              Find recipes
+            <button type="submit" aria-disabled={searching} className="btn btn-primary">
+              {searching ? "Searching…" : "Find recipes"}
             </button>
             {pantry.length ? (
               <button

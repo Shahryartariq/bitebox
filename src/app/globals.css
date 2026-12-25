@@ -197,7 +197,38 @@
   }
 }
 
+/* The line at the top while the next page loads. Waits a moment, so fast pages don't flash it. */
+.nav-progress {
+  background: var(--brand-soft);
+  animation: nav-progress-in 0.01s 0.15s both;
+}
+.nav-progress::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--brand);
+  animation: nav-progress-move 1.1s ease-in-out infinite;
+}
+@keyframes nav-progress-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes nav-progress-move {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .nav-progress::before {
+    width: 100%;
+    animation: none;
+  }
   *,
   *::before,
   *::after {

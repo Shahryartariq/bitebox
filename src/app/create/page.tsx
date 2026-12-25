@@ -16,7 +16,15 @@ export default async function CreatePage({ searchParams }: { searchParams: Param
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 20);
+  const prompt = first(params.q).slice(0, 140);
+  const savedKey = first(params.saved) || undefined;
+  // A new request starts clean instead of showing the previous recipe while it's being written.
   return (
-    <CreateRecipe prompt={first(params.q).slice(0, 140)} have={have} savedKey={first(params.saved) || undefined} />
+    <CreateRecipe
+      key={`${prompt}|${have.join(",")}|${savedKey ?? ""}`}
+      prompt={prompt}
+      have={have}
+      savedKey={savedKey}
+    />
   );
 }
