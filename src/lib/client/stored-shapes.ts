@@ -18,20 +18,42 @@ const isOwnPath = (v: unknown) => typeof v === "string" && /^\/(?![/\\])/.test(v
 const isRecipeLink = (v: unknown) => isObject(v) && typeof v.title === "string" && isOwnPath(v.href);
 const isHttpUrl = (v: unknown) => typeof v === "string" && /^https?:\/\//i.test(v);
 
-export function isAiRecipe(v: unknown): v is Recipe {
+function isRecipeBody(v: Fields): boolean {
   return (
-    isObject(v) &&
-    isObject(v.source) &&
-    v.source.kind === "ai" &&
     isText(v.title) &&
     isTextList(v.steps) &&
     isTextList(v.tags) &&
     Array.isArray(v.ingredients) &&
     v.ingredients.every((i) => isObject(i) && typeof i.name === "string" && typeof i.measure === "string") &&
     optional(v.tips, isTextList) &&
-    [v.summary, v.servings, v.totalTime, v.cuisine, v.category].every((t) => optional(t, (x) => typeof x === "string"))
+    [v.summary, v.servings, v.totalTime, v.cuisine, v.category, v.author].every((t) =>
+      optional(t, (x) => typeof x === "string"),
+    ) &&
+    optional(v.image, isHttpUrl)
   );
 }
+
+/** A recipe that only exists in this browser: written by AI, or pasted in by the cook. */
+export function isAiRecipe(v: unknown): v is Recipe {
+  return isObject(v) && isObject(v.source) && (v.source.kind === "ai" || v.source.kind === "pasted") && isRecipeBody(v);
+}
+
+/** A copy of an imported recipe, kept with the saved recipe in case its site stops sending it. */
+export function isImportedRecipe(v: unknown): v is Recipe {
+  return (
+    isObject(v) &&
+    isObject(v.source) &&
+    v.source.kind === "web" &&
+    isHttpUrl(v.source.url) &&
+    typeof v.source.site === "string" &&
+    isRecipeBody(v)
+  );
+}
+
+const isKeptRecipe = (v: unknown) => isAiRecipe(v) || isImportedRecipe(v);
+
+const isChatTurn = (v: unknown) =>
+  isObject(v) && (v.role === "user" || v.role === "assistant") && typeof v.content === "string";
 
 const list = (keep: (v: Fields) => boolean) => (value: unknown) =>
   Array.isArray(value) ? value.filter((v) => isObject(v) && keep(v)) : undefined;
@@ -49,7 +71,7 @@ const isSwap = (v: unknown) =>
 
 /** For each thing the browser keeps: the parts that fit, or undefined when nothing does. */
 export const STORED_SHAPES: Record<string, (value: unknown) => unknown> = {
-  "bitebox:saved": list((v) => isRecipeCard(v) && optional(v.recipe, isAiRecipe)),
+  "bitebox:saved": list((v) => isRecipeCard(v) && optional(v.recipe, isKeptRecipe)),
   "bitebox:recent": list(isRecipeCard),
   "bitebox:pantry": (value) => (Array.isArray(value) ? value.filter(isText) : undefined),
   "bitebox:list": list(
@@ -58,6 +80,7 @@ export const STORED_SHAPES: Record<string, (value: unknown) => unknown> = {
   "bitebox:notes": record((v) => isText(v.text)),
   "bitebox:cooked": record((v) => isNumber(v.count) && v.count > 0),
   "bitebox:ai": list((v) => typeof v.request === "string" && isAiRecipe(v.recipe)),
+  "bitebox:chat": record((v) => isNumber(v.at) && Array.isArray(v.messages) && v.messages.every(isChatTurn)),
   "bitebox:cooking": record(
     (v) =>
       isNumber(v.at) &&

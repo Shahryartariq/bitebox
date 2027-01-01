@@ -3,7 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { openCookFor, useLayer } from "@/lib/client/layers";
-import { type CookTimer, RING_FOR, ring, tickTimers, unlockAudio, useTimers } from "@/lib/client/timers";
+import { type CookTimer, notifyDone, RING_FOR, ring, tickTimers, unlockAudio, useTimers } from "@/lib/client/timers";
+import { useWakeLock } from "@/lib/client/wake-lock";
 import { formatClock, formatSpan } from "@/lib/cook";
 
 /** The current time, updated twice a second while `active`. */
@@ -88,12 +89,15 @@ export function TimerBar() {
   const active = timers.length > 0;
   const now = useNow(active);
   const lastRing = useRef(0);
+  // A locked phone can't ring, so the screen stays on for the last half hour of a timer. Longer
+  // ones (a four-hour nihari) would only drain the battery; those rely on the notification.
+  useWakeLock(timers.some((t) => !t.done && t.endsAt - now < 30 * 60 * 1000));
 
   useEffect(() => {
     if (!active) return;
     const tick = () => {
       const t = Date.now();
-      if (!tickTimers(t)) {
+      if (!tickTimers(t, notifyDone)) {
         lastRing.current = 0;
       } else if (t - lastRing.current >= 4000) {
         lastRing.current = t;
@@ -101,10 +105,16 @@ export function TimerBar() {
       }
     };
     const id = window.setInterval(tick, 500);
+    // Browsers slow timers down in a tab that isn't in front; catch up the moment the cook is back.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     // After a reload the browser needs a new tap before it allows sound.
     document.addEventListener("pointerdown", unlockAudio);
     return () => {
       window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
       document.removeEventListener("pointerdown", unlockAudio);
     };
   }, [active]);

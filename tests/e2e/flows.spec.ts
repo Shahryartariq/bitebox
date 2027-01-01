@@ -162,7 +162,7 @@ test("browse Pakistani recipes and ask about one", async ({ page, isMobile }) =>
   }
   await expect(page).toHaveURL(/\/cuisine\/pakistan$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Pakistani recipes");
-  await expect(page.getByRole("list", { name: "Pakistani recipes" }).getByRole("listitem")).toHaveCount(15);
+  await expect(page.getByRole("list", { name: "Pakistani recipes" }).getByRole("listitem")).toHaveCount(16);
 
   await page.getByRole("link", { name: "Chicken Karahi" }).click();
   await expect(page).toHaveURL(/\/recipe\/pk-chicken-karahi$/);
@@ -187,13 +187,13 @@ test("all recipes can be browsed page by page", async ({ page, isMobile }) => {
     await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "All recipes" }).click();
   }
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("All recipes");
-  await expect(page.getByText("Showing 1–24 of 30, A to Z.")).toBeVisible();
+  await expect(page.getByText("Showing 1–24 of 31, A to Z.")).toBeVisible();
   await expect(page.getByRole("list", { name: "All recipes" }).getByRole("listitem")).toHaveCount(24);
   await expect(page.getByRole("list", { name: "Types of dish" }).getByRole("link", { name: /Chicken/ })).toBeVisible();
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: "Next" }).click();
   await expect(page).toHaveURL(/\/search\?page=2$/);
-  await expect(page.getByText("Showing 25–30 of 30, A to Z.")).toBeVisible();
-  await expect(page.getByRole("list", { name: "All recipes" }).getByRole("listitem")).toHaveCount(6);
+  await expect(page.getByText("Showing 25–31 of 31, A to Z.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "All recipes" }).getByRole("listitem")).toHaveCount(7);
 });
 
 test("search finds a country's recipes by its adjective", async ({ page }) => {

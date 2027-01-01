@@ -2,7 +2,7 @@ import "@fontsource-variable/figtree";
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
 import { BottomNav } from "@/components/bottom-nav";
-import { NavProgress, OfflineNote } from "@/components/connection";
+import { NavProgress, OfflineNote, StorageNote } from "@/components/connection";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { THEME_SCRIPT } from "@/components/theme-toggle";
@@ -53,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         >
           <TimerBar />
           <OfflineNote />
+          <StorageNote />
         </div>
         <BottomNav />
         <ThirdPartyScripts />

@@ -22,12 +22,15 @@ export function SwapDialog({
   recipe,
   ingredient,
   cooking,
+  copy,
   onClose,
   onUse,
 }: {
   recipe: RecipeRef;
   ingredient: Ingredient | null;
   cooking?: CookingInput;
+  /** The browser's own copy of an imported recipe, for when its site stops sending the page. */
+  copy?: RecipeRef;
   onClose: () => void;
   onUse?: (choice: ChosenSwap) => void;
 }) {
@@ -53,7 +56,7 @@ export function SwapDialog({
     }
     const controller = new AbortController();
     setState({ status: "loading" });
-    fetchSubstitutes(recipe, ingredient, controller.signal, cooking)
+    fetchSubstitutes(recipe, ingredient, controller.signal, cooking, copy)
       .then((result) => {
         cache.current.set(key, result);
         setState({ status: "done", result });

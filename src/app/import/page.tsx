@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
+import { ImportFallback } from "@/components/import-fallback";
+import { PasteRecipe } from "@/components/paste-recipe";
 import { RecipeView } from "@/components/recipe-view";
 import { SearchBox } from "@/components/search-box";
 import { importRecipe, type ImportResult } from "@/lib/import/import-recipe";
@@ -30,6 +32,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Param
         <div className="mt-8">
           <SearchBox size="compact" />
         </div>
+        <PasteRecipe />
       </div>
     );
   }
@@ -59,7 +62,7 @@ export default async function ImportPage({ searchParams }: { searchParams: Param
         ? titleFromUrl(url.startsWith("http") ? url : `https://${url}`)
         : undefined;
   return (
-    <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6">
+    <ImportFallback url={url}>
       <h1 className="text-4xl sm:text-5xl">That link didn&apos;t work</h1>
       <p className="mt-4 text-lg" role="alert">
         {result.message}
@@ -84,6 +87,6 @@ export default async function ImportPage({ searchParams }: { searchParams: Param
           don&apos;t publish them, or block apps from reading their pages.
         </p>
       ) : null}
-    </div>
+    </ImportFallback>
   );
 }

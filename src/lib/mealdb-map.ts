@@ -1,6 +1,7 @@
+import { estimateMinutes } from "./cook";
 import { cuisineWords } from "./cuisine-names";
 import { ingredientFacts, type IngredientFacts, splitSteps } from "./ingredients";
-import { normalize, slugify, tokens } from "./text";
+import { formatMinutes, normalize, slugify, tokens } from "./text";
 import type { Ingredient, Recipe, RecipeSummary } from "./types";
 
 /** A meal as TheMealDB returns it (only the fields Bitebox reads). */
@@ -72,6 +73,13 @@ export function idFromSlug(slug: string): string | undefined {
   return m?.[1];
 }
 
+/** Bitebox's own recipes say how long they take; for TheMealDB's it's worked out from the steps. */
+function mealMinutes(meal: RawMeal): Pick<RecipeSummary, "minutes" | "minutesEstimated"> {
+  if (meal.bbMinutes) return { minutes: meal.bbMinutes };
+  const minutes = estimateMinutes(splitSteps(meal.strInstructions ?? ""), mealIngredients(meal).length);
+  return minutes ? { minutes, minutesEstimated: true } : {};
+}
+
 export function toSummary(meal: RawMeal): RecipeSummary {
   return {
     id: meal.idMeal,
@@ -80,7 +88,7 @@ export function toSummary(meal: RawMeal): RecipeSummary {
     image: clean(meal.strMealThumb),
     cuisine: mealCuisine(meal),
     category: clean(meal.strCategory) || undefined,
-    ...(meal.bbMinutes ? { minutes: meal.bbMinutes } : {}),
+    ...mealMinutes(meal),
   };
 }
 
@@ -113,9 +121,15 @@ export function toRecipe(meal: RawMeal): Recipe {
       .filter(Boolean),
     ingredients,
     steps: splitSteps(meal.strInstructions ?? ""),
+    totalTime: aboutTime(meal),
     video: clean(meal.strYoutube) || undefined,
     sourceUrl: clean(meal.strSource) || undefined,
   };
+}
+
+function aboutTime(meal: RawMeal): string | undefined {
+  const { minutes } = mealMinutes(meal);
+  return minutes ? `About ${formatMinutes(minutes)}` : undefined;
 }
 
 export function toRecord(meal: RawMeal): MealRecord {

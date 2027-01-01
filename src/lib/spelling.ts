@@ -99,6 +99,8 @@ const URDU: Record<string, string> = {
   پراٹھے: "paratha",
   تکہ: "tikka",
   کھیر: "kheer",
+  چائے: "chai",
+  چاے: "chai",
   "گلاب جامن": "gulab jamun",
   چاٹ: "chaat",
   سموسہ: "samosa",

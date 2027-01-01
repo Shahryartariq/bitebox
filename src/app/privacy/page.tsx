@@ -17,13 +17,16 @@ export default function PrivacyPage() {
         <p>Bitebox has no accounts and doesn&apos;t ask for your name or email.</p>
         <h2>Stored in your browser</h2>
         <ul>
-          <li>Recipes you save, and the last 20 recipes AI wrote for you.</li>
+          <li>
+            Recipes you save, and the last 20 recipes AI wrote for you or you pasted in. A saved recipe imported from
+            another site is kept whole, so it still opens if that site removes it.
+          </li>
           <li>Your &ldquo;Use what I have&rdquo; ingredient list and your shopping list.</li>
           <li>Your notes on recipes, and how many times you&apos;ve made them.</li>
           <li>The last 12 recipes you opened. You can clear these on the home page.</li>
           <li>
-            Where you are in a recipe you&apos;re cooking: amounts, ticks, swaps, the step you&apos;re on and running
-            timers. These are dropped after a day.
+            Where you are in a recipe you&apos;re cooking: amounts, ticks, swaps, the step you&apos;re on, running
+            timers and your questions to the kitchen helper with its answers. These are dropped after a day.
           </li>
           <li>Your light or dark theme choice.</li>
         </ul>
@@ -37,7 +40,14 @@ export default function PrivacyPage() {
         </p>
         <h2>Sent to the server</h2>
         <ul>
-          <li>Your searches and pasted links, to find and import recipes.</li>
+          <li>
+            Your searches and pasted links, to find and import recipes. Recipe text you paste is read in your browser
+            and isn&apos;t sent, unless you ask the kitchen helper about that recipe.
+          </li>
+          <li>
+            A recipe you share by link travels inside the link itself. Bitebox doesn&apos;t store it; whoever opens the
+            link gets their own copy.
+          </li>
           <li>
             Questions to the kitchen helper, together with the recipe, which are sent to Google&apos;s Gemini API to
             write an answer. Don&apos;t type personal details into questions.

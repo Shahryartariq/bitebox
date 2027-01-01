@@ -47,7 +47,11 @@ export function RecentRow({ className = "", limit = 8 }: { className?: string; l
                   />
                 ) : (
                   <span className="grid size-full place-items-center text-sm font-semibold text-muted">
-                    {r.key.startsWith("ai:") ? "Written by AI" : "No photo"}
+                    {r.key.startsWith("ai:")
+                      ? "Written by AI"
+                      : r.key.startsWith("own:")
+                        ? "Pasted by you"
+                        : "No photo"}
                   </span>
                 )}
               </div>

@@ -44,17 +44,67 @@ export function useTimers() {
   return { timers, start, remove };
 }
 
-/** Marks timers that ran out and drops very old ones. Returns true while one should be ringing. */
-export function tickTimers(now: number): boolean {
+/**
+ * Marks timers that ran out and drops very old ones. Returns true while one should be ringing.
+ * `onDone` hears about each timer the moment it runs out, once.
+ */
+export function tickTimers(now: number, onDone?: (timer: CookTimer) => void): boolean {
   const list = readTimers();
   const kept = list.filter((t) => now - t.endsAt < KEEP_FOR);
   if (kept.length < list.length || kept.some((t) => !t.done && t.endsAt <= now)) {
+    if (onDone) for (const t of kept) if (!t.done && t.endsAt <= now) onDone(t);
     write(
       TIMERS_KEY,
       kept.map((t) => (t.endsAt <= now ? { ...t, done: true } : t)),
     );
   }
   return kept.some((t) => t.endsAt <= now && now - t.endsAt < RING_FOR);
+}
+
+/** Can this browser show a notification, and did the cook allow it? */
+export function canNotify(): boolean {
+  try {
+    return "Notification" in window && Notification.permission === "granted";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Asks once, on the tap that starts a timer, to show a notification when it runs out. A browser tab
+ * that isn't in front can't be heard, and phones only show a notification through a service worker.
+ */
+export function askToNotify() {
+  try {
+    if (!("Notification" in window)) return;
+    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if (Notification.permission === "default") void Notification.requestPermission().catch(() => {});
+  } catch {
+    // Notifications are extra; the timer still shows and rings on the page.
+  }
+}
+
+/** "Time's up", as a notification, when the cook is looking at something else. */
+export function notifyDone(timer: CookTimer) {
+  if (!canNotify() || document.visibilityState === "visible") return;
+  const title = `Time's up: ${timer.recipe.title}`;
+  const options = { body: `Step ${timer.step} is done.`, tag: timer.id, data: { path: timer.recipe.href } };
+  const plain = () => {
+    try {
+      new Notification(title, options);
+    } catch {
+      // Phones refuse this form; without a service worker there's nothing more to try.
+    }
+  };
+  try {
+    if (!("serviceWorker" in navigator)) return plain();
+    void navigator.serviceWorker
+      .getRegistration()
+      .then((worker) => (worker ? worker.showNotification(title, options) : plain()))
+      .catch(plain);
+  } catch {
+    plain();
+  }
 }
 
 let audio: AudioContext | null = null;

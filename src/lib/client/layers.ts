@@ -6,7 +6,7 @@ import { useSyncExternalStore } from "react";
  * Cook mode, the "Ask AI" sheet and the swap dialog live in the address (#cook, #cook+ask), so the
  * phone's Back button closes the one on top instead of leaving the recipe.
  */
-export type Layer = "cook" | "ask" | "swap";
+export type Layer = "cook" | "ask" | "swap" | "preview";
 const HASH_EVENT = "bitebox:hash";
 
 /** Layers this page added to the history itself, so closing can go back to the entry before it. */

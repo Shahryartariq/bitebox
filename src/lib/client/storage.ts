@@ -10,6 +10,21 @@ import { usablePart } from "./stored-shapes";
  * break the page: when writing fails, keep the value in memory for this visit.
  */
 const memory = new Map<string, string>();
+const TROUBLE_EVENT = "bitebox:storage-trouble";
+
+function subscribeTrouble(callback: () => void) {
+  window.addEventListener(TROUBLE_EVENT, callback);
+  return () => window.removeEventListener(TROUBLE_EVENT, callback);
+}
+
+/** True when the browser refused to keep something, so it will be gone when this tab closes. */
+export function useStorageTrouble(): boolean {
+  return useSyncExternalStore(
+    subscribeTrouble,
+    () => memory.size > 0,
+    () => false,
+  );
+}
 
 function getRaw(key: string): string | null {
   if (memory.has(key)) return memory.get(key) ?? null;
@@ -32,12 +47,14 @@ export function read<T>(key: string, fallback: T): T {
 
 export function write(key: string, value: unknown) {
   const raw = JSON.stringify(value);
+  const before = memory.size;
   try {
     window.localStorage.setItem(key, raw);
     memory.delete(key);
   } catch {
     memory.set(key, raw);
   }
+  if (before > 0 !== memory.size > 0) window.dispatchEvent(new Event(TROUBLE_EVENT));
   window.dispatchEvent(new StorageEvent("storage", { key }));
 }
 
@@ -71,13 +88,16 @@ export const SAVED_KEY = "bitebox:saved";
 export const PANTRY_KEY = "bitebox:pantry";
 
 export interface SavedRecipe {
-  /** "mealdb:52772", "web:https://…" or "ai:<timestamp>" */
+  /** "mealdb:52772", "bitebox:pk-…", "web:https://…", "ai:<title>:<hash>" or "own:<title>:<hash>" */
   key: string;
   title: string;
   image?: string;
   href: string;
   savedAt: number;
-  /** AI recipes only exist in the browser, so the whole recipe is kept. */
+  /**
+   * The whole recipe, for the ones Bitebox can't load again by itself: AI and pasted recipes only
+   * exist in the browser, and an imported one disappears when its site blocks or removes the page.
+   */
   recipe?: Recipe;
 }
 
@@ -208,12 +228,14 @@ export function useShoppingList() {
     },
     [setList],
   );
-  const toggle = useCallback(
-    (id: string) => setList(read<ListItem[]>(LIST_KEY, []).map((i) => (i.id === id ? { ...i, done: !i.done } : i))),
+  /** Tick or untick lines; several at once when the list shows them as one. */
+  const setDone = useCallback(
+    (ids: string[], done: boolean) =>
+      setList(read<ListItem[]>(LIST_KEY, []).map((i) => (ids.includes(i.id) ? { ...i, done } : i))),
     [setList],
   );
   const remove = useCallback(
-    (id: string) => setList(read<ListItem[]>(LIST_KEY, []).filter((i) => i.id !== id)),
+    (ids: string[]) => setList(read<ListItem[]>(LIST_KEY, []).filter((i) => !ids.includes(i.id))),
     [setList],
   );
   const removeRecipe = useCallback(
@@ -222,7 +244,7 @@ export function useShoppingList() {
   );
   const clearDone = useCallback(() => setList(read<ListItem[]>(LIST_KEY, []).filter((i) => !i.done)), [setList]);
   const clear = useCallback(() => setList([]), [setList]);
-  return { items, add, toggle, remove, removeRecipe, clearDone, clear };
+  return { items, add, setDone, remove, removeRecipe, clearDone, clear };
 }
 
 export const RECENT_KEY = "bitebox:recent";
@@ -338,6 +360,44 @@ export function useKeptAi(): KeptAiRecipe[] {
   return useStored<KeptAiRecipe[]>(AI_KEY, EMPTY_AI)[0];
 }
 
+export const CHAT_KEY = "bitebox:chat";
+const CHAT_RECIPES = 6;
+const CHAT_TURNS = 12;
+const CHAT_AGE = 24 * 60 * 60 * 1000;
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+type Chats = Record<string, { messages: ChatTurn[]; at: number }>;
+const EMPTY_CHATS: Chats = {};
+const EMPTY_TURNS: ChatTurn[] = [];
+
+/**
+ * The questions asked about a recipe and their answers, kept for a day like the rest of the cook's
+ * place, so opening the shopping list or a reload doesn't lose an answer they were following.
+ */
+export function useChat(key: string) {
+  const [stored] = useStored<Chats>(CHAT_KEY, EMPTY_CHATS);
+  const mine = stored[key];
+  const messages = mine?.messages ?? EMPTY_TURNS;
+  const setMessages = useCallback(
+    (next: ChatTurn[]) => {
+      const others = Object.entries(read<Chats>(CHAT_KEY, {})).filter(([k]) => k !== key);
+      const now = Date.now();
+      const kept = Object.fromEntries(
+        others
+          .filter(([, c]) => now - c.at < CHAT_AGE)
+          .sort(([, a], [, b]) => b.at - a.at)
+          .slice(0, CHAT_RECIPES - 1),
+      );
+      write(CHAT_KEY, next.length ? { ...kept, [key]: { messages: next.slice(-CHAT_TURNS), at: now } } : kept);
+    },
+    [key],
+  );
+  return { messages, setMessages };
+}
+
 export const COOKING_KEY = "bitebox:cooking";
 const COOKING_MAX = 10;
 const COOKING_AGE = 24 * 60 * 60 * 1000;
@@ -366,6 +426,10 @@ export function forgetOldSessions() {
   const now = Date.now();
   const fresh = Object.entries(all).filter(([, s]) => now - s.at < COOKING_AGE);
   if (fresh.length < Object.keys(all).length) write(COOKING_KEY, Object.fromEntries(fresh));
+  // The questions asked while cooking go the same way.
+  const chats = read<Chats>(CHAT_KEY, EMPTY_CHATS);
+  const recent = Object.entries(chats).filter(([, c]) => now - c.at < CHAT_AGE);
+  if (recent.length < Object.keys(chats).length) write(CHAT_KEY, Object.fromEntries(recent));
 }
 
 export function useCookSession(key: string) {
@@ -393,8 +457,9 @@ export function recipeKey(recipe: Recipe): string {
   if (recipe.source.kind === "bitebox") return `bitebox:${recipe.source.id}`;
   if (recipe.source.kind === "web") return `web:${recipe.source.url}`;
   // Two AI recipes can share a title ("Write a different version"), so add a short content hash.
+  const kind = recipe.source.kind === "pasted" ? "own" : "ai";
   const text = JSON.stringify([recipe.ingredients, recipe.steps]);
   let h = 5381;
   for (let i = 0; i < text.length; i++) h = (Math.imul(h, 33) ^ text.charCodeAt(i)) >>> 0;
-  return `ai:${recipe.title}:${h.toString(36)}`;
+  return `${kind}:${recipe.title}:${h.toString(36)}`;
 }

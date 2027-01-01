@@ -4,24 +4,31 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { type ListItem, useShoppingList } from "@/lib/client/storage";
 import { useHydrated } from "@/lib/client/use-hydrated";
-import { AISLES, aisleFor, listAsText } from "@/lib/shopping";
+import { AISLES, aisleFor, combineLines, listAsText, type ListLine } from "@/lib/shopping";
 
-function byName(a: ListItem, b: ListItem) {
-  return a.name.localeCompare(b.name);
+type Line = ListLine<ListItem>;
+
+function byName(a: Line, b: Line) {
+  return a.items[0]!.name.localeCompare(b.items[0]!.name);
 }
 
 export function ShoppingList() {
-  const { items, add, toggle, remove, removeRecipe, clearDone, clear } = useShoppingList();
+  const { items, add, setDone, remove, removeRecipe, clearDone, clear } = useShoppingList();
   const mounted = useHydrated();
   const [extra, setExtra] = useState("");
   const [note, setNote] = useState("");
   const [formNote, setFormNote] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
 
-  const withAisle = useMemo(() => items.map((item) => ({ item, aisle: aisleFor(item.name) })), [items]);
-  const toBuy = withAisle.filter(({ item }) => !item.done);
-  const doneCount = items.length - toBuy.length;
-  const text = listAsText(toBuy.map(({ item, aisle }) => ({ text: item.text, aisle })));
+  // The same thing for two recipes is one row, with the amounts added up.
+  const withAisle = useMemo(
+    () => combineLines(items).map((line) => ({ line, aisle: aisleFor(line.items[0]!.name) })),
+    [items],
+  );
+  const isDone = (line: Line) => line.items[0]!.done;
+  const toBuy = withAisle.filter(({ line }) => !isDone(line));
+  const doneCount = withAisle.length - toBuy.length;
+  const text = listAsText(toBuy.map(({ line, aisle }) => ({ text: line.text, aisle })));
   const recipes = useMemo(() => {
     const map = new Map<string, { title: string; href: string; count: number }>();
     for (const item of items) {
@@ -139,11 +146,11 @@ export function ShoppingList() {
 
       <div className="mt-4 grid gap-x-10 gap-y-8 md:grid-cols-2">
         {AISLES.map((aisle) => {
-          const inAisle = withAisle.filter((x) => x.aisle === aisle).map((x) => x.item);
+          const inAisle = withAisle.filter((x) => x.aisle === aisle).map((x) => x.line);
           if (!inAisle.length) return null;
           const sorted = [
-            ...inAisle.filter((i) => !i.done).sort(byName),
-            ...inAisle.filter((i) => i.done).sort(byName),
+            ...inAisle.filter((l) => !isDone(l)).sort(byName),
+            ...inAisle.filter((l) => isDone(l)).sort(byName),
           ];
           const id = `aisle-${aisle.replace(/[^a-z]+/gi, "-").toLowerCase()}`;
           return (
@@ -152,31 +159,36 @@ export function ShoppingList() {
                 {aisle}
               </h2>
               <ul className="mt-2 divide-y divide-line">
-                {sorted.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 py-2">
-                    <input
-                      id={`li-${item.id}`}
-                      type="checkbox"
-                      checked={item.done}
-                      onChange={() => toggle(item.id)}
-                      className="size-6 shrink-0 accent-[var(--basil)]"
-                    />
-                    <label htmlFor={`li-${item.id}`} className="min-w-0 flex-1 py-1">
-                      <span className={item.done ? "text-muted line-through" : ""}>{item.text}</span>
-                      {item.recipe ? <span className="block text-sm text-muted">{item.recipe.title}</span> : null}
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => remove(item.id)}
-                      className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-ink"
-                      aria-label={`Remove ${item.text}`}
-                    >
-                      <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
-                        <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                      </svg>
-                    </button>
-                  </li>
-                ))}
+                {sorted.map((line) => {
+                  const first = line.items[0]!;
+                  const ids = line.items.map((i) => i.id);
+                  const titles = [...new Set(line.items.flatMap((i) => (i.recipe ? [i.recipe.title] : [])))];
+                  return (
+                    <li key={line.key} className="flex items-center gap-3 py-2">
+                      <input
+                        id={`li-${first.id}`}
+                        type="checkbox"
+                        checked={first.done}
+                        onChange={() => setDone(ids, !first.done)}
+                        className="size-6 shrink-0 accent-[var(--basil)]"
+                      />
+                      <label htmlFor={`li-${first.id}`} className="min-w-0 flex-1 py-1">
+                        <span className={first.done ? "text-muted line-through" : ""}>{line.text}</span>
+                        {titles.length ? <span className="block text-sm text-muted">{titles.join(" + ")}</span> : null}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => remove(ids)}
+                        className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-surface-3 hover:text-ink"
+                        aria-label={`Remove ${line.text}`}
+                      >
+                        <svg viewBox="0 0 12 12" className="size-3" aria-hidden="true">
+                          <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                        </svg>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           );

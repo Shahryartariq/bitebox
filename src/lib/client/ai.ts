@@ -69,6 +69,33 @@ export function recentTurns(messages: ChatMessage[]): ChatMessage[] {
   return recent.slice(Math.max(0, start)).map((m) => ({ ...m, content: m.content.slice(0, 1200).trim() }));
 }
 
+/**
+ * Post a question about a recipe. An imported recipe is loaded again on the server; when its site
+ * no longer sends the page (404), ask once more with the copy this browser already has.
+ */
+async function postAbout(
+  path: string,
+  recipe: RecipeRef,
+  rest: Record<string, unknown>,
+  signal: AbortSignal | undefined,
+  copy?: RecipeRef,
+): Promise<Response> {
+  const send = (ref: RecipeRef) =>
+    fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ recipe: ref, ...rest }),
+      signal,
+    });
+  try {
+    const res = await send(recipe);
+    return res.status === 404 && copy ? await send(copy) : res;
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    throw new AiError("You seem to be offline. Check your connection and try again.", 0);
+  }
+}
+
 /** Stream an answer; `onText` gets the whole answer so far each time more arrives. */
 export async function askKitchenHelper(
   recipe: RecipeRef,
@@ -76,19 +103,9 @@ export async function askKitchenHelper(
   onText: (text: string) => void,
   signal: AbortSignal,
   cooking?: CookingInput,
+  copy?: RecipeRef,
 ): Promise<string> {
-  let res: Response;
-  try {
-    res = await fetch("/api/ai/ask", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ recipe, messages: recentTurns(messages), cooking }),
-      signal,
-    });
-  } catch (error) {
-    if ((error as Error).name === "AbortError") throw error;
-    throw new AiError("You seem to be offline. Check your connection and try again.", 0);
-  }
+  const res = await postAbout("/api/ai/ask", recipe, { messages: recentTurns(messages), cooking }, signal, copy);
   if (!res.ok || !res.body) throw await errorFrom(res);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -110,20 +127,15 @@ export async function fetchSubstitutes(
   ingredient: Ingredient,
   signal?: AbortSignal,
   cooking?: CookingInput,
+  copy?: RecipeRef,
 ): Promise<SubstituteResult> {
-  const res = await fetch("/api/ai/substitute", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      recipe,
-      ingredient: { measure: ingredient.measure.slice(0, 60), name: ingredient.name.slice(0, 100) },
-      cooking,
-    }),
+  const res = await postAbout(
+    "/api/ai/substitute",
+    recipe,
+    { ingredient: { measure: ingredient.measure.slice(0, 60), name: ingredient.name.slice(0, 100) }, cooking },
     signal,
-  }).catch((error: Error) => {
-    if (error.name === "AbortError") throw error;
-    throw new AiError("You seem to be offline. Check your connection and try again.", 0);
-  });
+    copy,
+  );
   if (!res.ok) throw await errorFrom(res);
   return checkedJson(res, isSubstituteResult);
 }

@@ -1,4 +1,4 @@
-import { ingredientWords } from "./ingredients";
+import { formatNumber, ingredientWords, parseQuantity } from "./ingredients";
 
 /** Shop sections, in the order most people walk a shop. */
 export const AISLES = [
@@ -84,4 +84,71 @@ export function listAsText(items: ShareableItem[]): string {
     lines.push("", aisle, ...inAisle.map((i) => `• ${i.text}`));
   }
   return lines.join("\n");
+}
+
+interface Listed {
+  id: string;
+  text: string;
+  name: string;
+  done: boolean;
+  recipe?: { title: string; href: string };
+}
+
+/** One row of the shopping list: the same thing needed by one or more recipes. */
+export interface ListLine<T extends Listed> {
+  key: string;
+  /** "3 onions", or "2 cups + 100 g flour" when the amounts can't be added up. */
+  text: string;
+  items: T[];
+}
+
+/** "2 large onions" for "onions" → "2 large". */
+function amountOf(item: Listed): string {
+  const name = shoppingName(item.name).toLowerCase();
+  const text = item.text.trim();
+  return name && text.toLowerCase().endsWith(name) ? text.slice(0, text.length - name.length).trim() : "";
+}
+
+/** Adds up amounts with the same unit: ["2", "1"] → "3"; ["1 cup", "100 g"] → "1 cup + 100 g". */
+export function addAmounts(amounts: string[]): string {
+  const totals = new Map<string, { sum: number; unit: string }>();
+  const other: string[] = [];
+  for (const amount of amounts) {
+    const q = parseQuantity(amount);
+    if (!q || q.high !== undefined) {
+      if (amount) other.push(amount);
+      continue;
+    }
+    const unit = q.rest.trim();
+    const key = unit.toLowerCase().replace(/s$/, "");
+    const entry = totals.get(key) ?? { sum: 0, unit };
+    entry.sum += q.low;
+    totals.set(key, entry);
+  }
+  return [...[...totals.values()].map((t) => `${formatNumber(t.sum)} ${t.unit}`.trim()), ...other].join(" + ");
+}
+
+/**
+ * The list as the shopper needs it: onions for two recipes become one row with the amounts added
+ * up. Things already ticked stay in rows of their own.
+ */
+export function combineLines<T extends Listed>(items: T[]): ListLine<T>[] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const words = ingredientWords(shoppingName(item.name)).join(" ") || item.name.toLowerCase();
+    const key = `${item.done ? "done" : "todo"}|${words}`;
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  return [...groups.entries()].map(([key, group]) => {
+    if (group.length === 1) return { key, text: group[0]!.text, items: group };
+    const amounts = group.map(amountOf);
+    // A line typed by hand ("2 lemons") has no separate amount; show such rows as they were written.
+    if (amounts.some((a) => !a)) return { key, text: group.map((i) => i.text).join(" + "), items: group };
+    const name = shoppingName(group[0]!.name)
+      .replace(/\([^)]*\)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
+    return { key, text: `${addAmounts(amounts)} ${name}`, items: group };
+  });
 }

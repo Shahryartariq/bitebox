@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Scale } from "@/lib/ai/quick-asks";
+import { compactRecipe } from "@/lib/ai/compact";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
 import { closeLayer, openLayer, setRecipeOnPage, useLayer } from "@/lib/client/layers";
+import { recipeToLink } from "@/lib/client/share-link";
 import {
   forgetOldSessions,
   recipeKey,
@@ -19,13 +21,15 @@ import {
 import { ingredientsForSteps } from "@/lib/cook";
 import { responsiveImage } from "@/lib/images";
 import { isBasicIngredient, isFreeIngredient, mentionsAmount, pantryCovers, scaleMeasure } from "@/lib/ingredients";
+import { previewName, previewParts, photoNames } from "@/lib/preview";
 import { shoppingText } from "@/lib/shopping";
-import { isLeftOut, LEFT_OUT, swapItem, swapText } from "@/lib/swaps";
+import { hasAmount, isLeftOut, LEFT_OUT, swapItem, swapText } from "@/lib/swaps";
 import { hostname, slugify } from "@/lib/text";
 import type { Ingredient, Recipe } from "@/lib/types";
 import { AdSlot } from "./ad-slot";
 import { CookMode } from "./cook-mode";
 import { AskSheet, KitchenHelper, useKitchenHelper } from "./kitchen-helper";
+import { RecipePreview } from "./recipe-preview";
 import { SwapDialog } from "./swap-dialog";
 
 const SCALES: Array<{ value: Scale; label: string }> = [
@@ -40,19 +44,18 @@ function toRef(recipe: Recipe): RecipeRef {
   if (source.kind === "mealdb") return { kind: "mealdb", id: source.id };
   if (source.kind === "bitebox") return { kind: "bitebox", id: source.id };
   if (source.kind === "web") return { kind: "web", url: source.url };
-  return {
-    kind: "ai",
-    recipe: {
-      title: recipe.title.slice(0, 120),
-      summary: recipe.summary?.slice(0, 400),
-      servings: recipe.servings?.slice(0, 60),
-      ingredients: recipe.ingredients
-        .slice(0, 40)
-        .map((i) => ({ measure: i.measure.slice(0, 60), name: i.name.slice(0, 100) })),
-      steps: recipe.steps.slice(0, 30).map((s) => s.slice(0, 600)),
-    },
-  };
+  // AI and pasted recipes only exist here, so the recipe itself goes with the question.
+  return { kind: "ai", recipe: compactRecipe(recipe) };
 }
+
+/** An imported recipe as this browser has it, for when its site stops sending the page. */
+function toCopy(recipe: Recipe): RecipeRef | undefined {
+  const source = recipe.source;
+  return source.kind === "web" ? { kind: "web", url: source.url, recipe: compactRecipe(recipe) } : undefined;
+}
+
+/** How the shopping list writes a name, so the two can be compared. */
+const listName = (name: string) => name.trim().slice(0, 120).toLowerCase();
 
 function hrefFor(recipe: Recipe): string {
   const source = recipe.source;
@@ -62,7 +65,7 @@ function hrefFor(recipe: Recipe): string {
   return `/create?saved=${encodeURIComponent(recipeKey(recipe))}`;
 }
 
-/** The whole recipe as text. AI recipes only exist in one browser, so a link would open a different one. */
+/** The whole recipe as text, for recipes too long to travel in a link. */
 function recipeAsText(recipe: Recipe, items: string[]): string {
   return [
     recipe.title,
@@ -74,7 +77,7 @@ function recipeAsText(recipe: Recipe, items: string[]): string {
     "Method",
     ...recipe.steps.map((s, i) => `${i + 1}. ${s}`),
     "",
-    "Written by AI on Bitebox",
+    recipe.source.kind === "ai" ? "Written by AI on Bitebox" : "Shared from Bitebox",
   ].join("\n");
 }
 
@@ -82,7 +85,7 @@ function Icon({
   name,
   className = "size-5 shrink-0",
 }: {
-  name: "clock" | "people" | "globe" | "bowl" | "swap" | "play" | "spark";
+  name: "clock" | "people" | "globe" | "bowl" | "swap" | "play" | "spark" | "layers";
   className?: string;
 }) {
   const paths = {
@@ -98,6 +101,7 @@ function Icon({
     ),
     swap: <path d="M3.5 7h12l-3-3M16.5 13h-12l3 3" />,
     play: <path d="M6.5 4.5v11l9-5.5z" />,
+    layers: <path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5l7 3.5 7-3.5" />,
     spark: (
       <path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4-4.4-1.6 4.4-1.6zM15.5 13l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
     ),
@@ -120,6 +124,7 @@ function Icon({
 
 export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string }) {
   const ref = useMemo(() => toRef(recipe), [recipe]);
+  const copy = useMemo(() => toCopy(recipe), [recipe]);
   const key = recipeKey(recipe);
   const { isSaved, toggle } = useSaved();
   const { pantry } = usePantry();
@@ -138,21 +143,33 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   const askOpen = useLayer("ask");
   const swapOpen = useLayer("swap");
   const cookOpen = useLayer("cook") && recipe.steps.length > 0;
+  const previewOpen = useLayer("preview");
   const switchRef = useRef<HTMLDivElement>(null);
 
   const fromPantry = useMemo(
     () => recipe.ingredients.map((ing) => pantry.some((p) => pantryCovers(p, ing.name))),
     [pantry, recipe.ingredients],
   );
+  const href = hrefFor(recipe);
+  // Ticked off on the shopping list for this recipe: it's been bought, so the cook has it now.
+  const bought = useMemo(() => {
+    const names = new Set(
+      list.items.filter((li) => li.done && li.recipe?.href === href).map((li) => listName(li.name)),
+    );
+    return recipe.ingredients.map((ing) => names.has(listName(ing.name)));
+  }, [list.items, href, recipe.ingredients]);
   // A swapped ingredient counts as one the cook has, unless they untick it.
-  const checked = recipe.ingredients.map((_, i) => overrides[i] ?? (Boolean(swaps[i]) || fromPantry[i]) ?? false);
+  const checked = recipe.ingredients.map(
+    (_, i) => overrides[i] ?? (Boolean(swaps[i]) || fromPantry[i] || bought[i]) ?? false,
+  );
   const countable = recipe.ingredients.map((ing, i) => ({ ing, i })).filter(({ ing }) => !isFreeIngredient(ing.name));
   const haveCount = countable.filter(({ i }) => checked[i]).length;
   const saved = isSaved(key);
   const isAi = recipe.source.kind === "ai";
+  /** Only in this browser: nothing on the server to link to. */
+  const isOwn = isAi || recipe.source.kind === "pasted";
   const image = responsiveImage(recipe.image, "hero");
   const perStep = useMemo(() => ingredientsForSteps(recipe.steps, recipe.ingredients), [recipe]);
-  const href = hrefFor(recipe);
   const note = notes[key]?.text ?? "";
   const made = cooked[key];
 
@@ -177,8 +194,9 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     name: ing.name,
   }));
   const onList = list.items.filter((li) => !li.done && li.recipe?.href === href);
-  const notOnList = toBuy.filter((b) => !onList.some((li) => li.name === b.name)).length;
-  const amountsMatch = toBuy.every((b) => onList.some((li) => li.name === b.name && li.text === b.text));
+  const sameName = (li: { name: string }, b: { name: string }) => listName(li.name) === listName(b.name);
+  const notOnList = toBuy.filter((b) => !onList.some((li) => sameName(li, b))).length;
+  const amountsMatch = toBuy.every((b) => onList.some((li) => sameName(li, b) && li.text === b.text.trim()));
   const allOnList = toBuy.length > 0 && notOnList === 0;
 
   function addMissing() {
@@ -186,7 +204,9 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     setListNote(
       added
         ? `Added ${added} to your shopping list.`
-        : `Updated ${updated} ${updated === 1 ? "amount" : "amounts"} on your shopping list.`,
+        : updated
+          ? `Updated ${updated} ${updated === 1 ? "amount" : "amounts"} on your shopping list.`
+          : "Your shopping list already has these.",
     );
   }
 
@@ -212,7 +232,28 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
     }),
     [scale, swaps, recipe.ingredients],
   );
-  const helper = useKitchenHelper(ref, cooking);
+  const helper = useKitchenHelper(ref, key, cooking, copy);
+
+  /** The main ingredients for the preview, with the cook's amounts and swaps. */
+  const parts = useMemo(() => {
+    const shown = recipe.ingredients.map((ing, i) => {
+      const swap = swaps[i];
+      if (!swap) return { ...ing, measure: scaleMeasure(ing.measure, scale) };
+      // Left out: an empty name keeps its place in the list, and the preview skips it.
+      if (isLeftOut(swap)) return { measure: "", name: "" };
+      return { measure: hasAmount(swap) ? swapText(swap, scale) : "", name: swap.swap };
+    });
+    return previewParts(shown, perStep).map((part) =>
+      swaps[part.index]
+        ? {
+            ...part,
+            name: previewName(swaps[part.index]!.swap),
+            measure: "",
+            photos: photoNames(swaps[part.index]!.swap),
+          }
+        : part,
+    );
+  }, [recipe.ingredients, swaps, scale, perStep]);
 
   /** Each ingredient as the cook will use it: scaled, with any swap applied. */
   const items = useMemo(
@@ -252,18 +293,22 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
   ].filter((f): f is NonNullable<typeof f> => f !== null);
 
   async function share() {
-    const url = window.location.href.split("#")[0]!;
-    const text = isAi ? recipeAsText(recipe, items) : "";
+    // An AI or pasted recipe isn't on the server, so its link carries the recipe itself. One too
+    // long for a link goes as text.
+    const code = isOwn ? await recipeToLink(recipe) : null;
+    const url = code ? `${window.location.origin}/create?r=${code}` : window.location.href.split("#")[0]!;
+    const asText = isOwn && !code;
+    const text = asText ? recipeAsText(recipe, items) : "";
     try {
       if (navigator.share) {
-        await navigator.share(isAi ? { title: recipe.title, text } : { title: recipe.title, url });
+        await navigator.share(asText ? { title: recipe.title, text } : { title: recipe.title, url });
         return;
       }
-      await navigator.clipboard.writeText(isAi ? text : url);
-      setShareNote(isAi ? "Recipe copied. Paste it anywhere." : "Link copied");
+      await navigator.clipboard.writeText(asText ? text : url);
+      setShareNote(asText ? "Recipe copied. Paste it anywhere." : "Link copied");
     } catch (error) {
       if ((error as Error).name !== "AbortError")
-        setShareNote(isAi ? "Couldn't share this recipe." : "Couldn't share. Copy the address bar instead.");
+        setShareNote(asText ? "Couldn't share this recipe." : "Couldn't share. Copy the address bar instead.");
     }
     setTimeout(() => setShareNote(""), 2500);
   }
@@ -319,6 +364,8 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         <div>
           {isAi ? (
             <p className="chip chip-brand mb-4">Written by AI for you</p>
+          ) : recipe.source.kind === "pasted" ? (
+            <p className="chip chip-brand mb-4">Pasted by you</p>
           ) : recipe.source.kind === "web" ? (
             <p className="mb-3 text-sm font-semibold text-muted">
               Imported from{" "}
@@ -353,6 +400,12 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
 
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-print="hide">
             {startButton}
+            {parts.length >= 2 ? (
+              <button type="button" onClick={() => openLayer("preview")} className="btn btn-quiet min-h-12 px-5">
+                <Icon name="layers" className="size-5 text-brand" />
+                Preview
+              </button>
+            ) : null}
             <div className="grid grid-cols-3 gap-2 sm:flex">
               <button
                 type="button"
@@ -363,7 +416,8 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
                     title: recipe.title,
                     image: recipe.image,
                     href,
-                    recipe: isAi ? recipe : undefined,
+                    // Kept whole when Bitebox couldn't load it again by itself (see SavedRecipe).
+                    recipe: isOwn || recipe.source.kind === "web" ? recipe : undefined,
                   })
                 }
                 className={`btn btn-quiet px-4 ${saved ? "border-basil text-basil" : ""}`}
@@ -740,8 +794,33 @@ export function RecipeView({ recipe, adSlot }: { recipe: Recipe; adSlot?: string
         onMade={() => markCooked(key)}
       />
 
+      <RecipePreview
+        open={previewOpen && parts.length >= 2}
+        onClose={() => closeLayer("preview")}
+        title={recipe.title}
+        image={responsiveImage(recipe.image, "card")?.src}
+        parts={parts}
+        facts={[
+          `${recipe.ingredients.length} ingredients`,
+          recipe.steps.length ? `${recipe.steps.length} ${recipe.steps.length === 1 ? "step" : "steps"}` : "",
+          recipe.totalTime ?? "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        onStart={
+          recipe.steps.length
+            ? () => {
+                closeLayer("preview");
+                // Let the Back that closes the preview finish before cook mode adds its own entry.
+                window.setTimeout(startCooking, 60);
+              }
+            : undefined
+        }
+      />
+
       <SwapDialog
         recipe={ref}
+        copy={copy}
         ingredient={swapOpen ? (swapFor?.ingredient ?? null) : null}
         cooking={cooking}
         onClose={() => closeLayer("swap")}

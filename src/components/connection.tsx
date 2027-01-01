@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { isNewPage, showOfflineNote, useOffline, useOfflineNote } from "@/lib/client/connection";
+import { useStorageTrouble } from "@/lib/client/storage";
 
 /** Pages that are already in the browser and only show what it keeps, so they open without internet. */
 const WORKS_OFFLINE = new Set(["/", "/saved", "/list"]);
@@ -76,6 +77,24 @@ export function OfflineNote() {
           {blocked
             ? "You're offline, so that page can't open. Try again when you're connected."
             : "You're offline. This page still works, but new recipes, search and AI need internet."}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Says so when the browser won't keep things (private window, storage full or blocked). Without
+ * this, a saved recipe would quietly vanish when the tab closes.
+ */
+export function StorageNote() {
+  const trouble = useStorageTrouble();
+  return (
+    <div role="status" data-print="hide">
+      {trouble ? (
+        <p className="pointer-events-auto bg-brand px-4 py-2 text-center text-sm font-semibold text-on-brand">
+          Your browser isn&apos;t letting Bitebox keep things, so what you save or add now will be gone when you close
+          this tab. Free some space or leave private browsing, then save again.
         </p>
       ) : null}
     </div>

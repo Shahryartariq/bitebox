@@ -196,6 +196,116 @@
   }
 }
 
+/*
+ * The recipe preview: a dark room with one warm light from the upper left, the dish at the bottom
+ * and its main ingredients rising out of it. Dark in both themes, like a photo studio.
+ */
+.preview {
+  --row: min(10.5dvh, 6.5rem);
+  --dish: min(24dvh, 58vw, 15rem);
+  background:
+    radial-gradient(120% 80% at 12% 0%, rgb(255 170 100 / 0.2), transparent 60%), linear-gradient(#1a130e, #0d0906 75%);
+  color: #f6efe8;
+}
+.preview::backdrop {
+  background: #0d0906;
+}
+.preview-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding-bottom: 0.5rem;
+}
+.preview-parts {
+  display: flex;
+  flex-direction: column-reverse;
+  width: 100%;
+}
+.preview-part {
+  height: var(--row);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 0.9rem;
+  /* Together: every part sits inside the dish, out of sight. */
+  transform: translateY(calc(var(--k) * var(--row) + var(--dish) * 0.25)) scale(0.45);
+  opacity: 0;
+  transition:
+    transform 0.75s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.35s ease-out;
+  /* Going back, the top part leaves first. */
+  transition-delay: calc((var(--parts) - var(--k)) * 70ms);
+}
+.preview-stage[data-apart="true"] .preview-part {
+  transform: none;
+  opacity: 1;
+  /* Coming apart, the part nearest the dish rises first. */
+  transition-delay: calc((var(--k) - 1) * 150ms);
+}
+.preview-photo,
+.preview-part > .preview-token {
+  justify-self: end;
+  width: calc(var(--row) * 0.92);
+  height: calc(var(--row) * 0.92);
+  object-fit: contain;
+  filter: drop-shadow(0 0.6rem 0.7rem rgb(0 0 0 / 0.55));
+}
+.preview-token {
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #3a2a1e;
+  color: #f6efe8;
+  font-weight: 800;
+  font-size: 1.5rem;
+}
+.preview-label {
+  position: relative;
+  padding-left: 1.6rem;
+  padding-right: 0.75rem;
+  line-height: 1.25;
+  font-size: 1rem;
+}
+.preview-label::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.65em;
+  width: 1.1rem;
+  height: 1px;
+  background: #d9c8b6;
+}
+.preview-dish {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: var(--dish);
+  height: var(--dish);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 0.35rem #2a1d14,
+    0 1.6rem 2.2rem rgb(0 0 0 / 0.6);
+  transform: scale(1.06);
+  transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.preview-stage[data-apart="true"] .preview-dish {
+  transform: none;
+}
+.preview-dish > img,
+.preview-dish > .preview-token {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  font-size: 3rem;
+}
+
 /* The line at the top while the next page loads. Waits a moment, so fast pages don't flash it. */
 .nav-progress {
   background: var(--brand-soft);

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { QUICK_ASKS, type QuickAsk } from "@/lib/ai/quick-asks";
 import type { CookingInput, RecipeRef } from "@/lib/ai/schemas";
 import { AiError, askKitchenHelper, type ChatMessage } from "@/lib/client/ai";
+import { useChat } from "@/lib/client/storage";
 import { AnswerText } from "./answer-text";
 
 const QUICK_LABELS: Record<QuickAsk, string> = {
@@ -19,10 +20,11 @@ const QUICK_LABELS: Record<QuickAsk, string> = {
 
 /**
  * One conversation per recipe page. The page section and the "Ask AI" sheet both show it, so a
- * question asked in cook mode is still there at the bottom of the page.
+ * question asked in cook mode is still there at the bottom of the page. It's kept in the browser for
+ * a day under `chatKey`, so a reload or a look at the shopping list doesn't lose the answers.
  */
-export function useKitchenHelper(recipe: RecipeRef, cooking?: CookingInput) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+export function useKitchenHelper(recipe: RecipeRef, chatKey: string, cooking?: CookingInput, copy?: RecipeRef) {
+  const { messages, setMessages } = useChat(chatKey);
   const [streaming, setStreaming] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export function useKitchenHelper(recipe: RecipeRef, cooking?: CookingInput) {
         setStreaming(t);
       };
       try {
-        const answer = await askKitchenHelper(recipe, history, onText, controller.signal, cooking);
+        const answer = await askKitchenHelper(recipe, history, onText, controller.signal, cooking, copy);
         setMessages([...history, { role: "assistant", content: answer.trim() }]);
         setAnnounce("Answer ready.");
       } catch (err) {
@@ -80,19 +82,23 @@ export function useKitchenHelper(recipe: RecipeRef, cooking?: CookingInput) {
         controllerRef.current = null;
       }
     },
-    [recipe, cooking],
+    [recipe, cooking, copy, setMessages],
   );
 
   const stop = useCallback(() => controllerRef.current?.abort(), []);
+  const clear = useCallback(() => {
+    setMessages([]);
+    setError(null);
+  }, [setMessages]);
 
-  return { messages, streaming, busy, error, question, setQuestion, announce, origin, ask, stop };
+  return { messages, streaming, busy, error, question, setQuestion, announce, origin, ask, stop, clear };
 }
 
 export type KitchenHelperState = ReturnType<typeof useKitchenHelper>;
 
 /** Quick asks, the conversation and the question box. */
 function HelperBody({ helper, id }: { helper: KitchenHelperState; id: string }) {
-  const { messages, streaming, busy, error, question, setQuestion, announce, origin, ask, stop } = helper;
+  const { messages, streaming, busy, error, question, setQuestion, announce, origin, ask, stop, clear } = helper;
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -184,7 +190,17 @@ function HelperBody({ helper, id }: { helper: KitchenHelperState; id: string }) 
           </button>
         )}
       </form>
-      <p className="mt-2 text-xs text-muted">AI answers can be wrong. Check allergens yourself.</p>
+      <p className="mt-2 text-xs text-muted">
+        AI answers can be wrong. Check allergens yourself.
+        {messages.length && !busy ? (
+          <>
+            {" "}
+            <button type="button" onClick={clear} className="py-1 font-semibold underline hover:text-ink">
+              Clear this conversation
+            </button>
+          </>
+        ) : null}
+      </p>
     </>
   );
 }

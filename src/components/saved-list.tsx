@@ -63,9 +63,11 @@ export function SavedList() {
           const image = responsiveImage(item.image, "thumb");
           const kind = item.key.startsWith("ai:")
             ? "Written by AI"
-            : item.key.startsWith("web:")
-              ? "Imported"
-              : undefined;
+            : item.key.startsWith("own:")
+              ? "Pasted by you"
+              : item.key.startsWith("web:")
+                ? "Imported"
+                : undefined;
           return (
             <li key={item.key} className="flex gap-4">
               <div className="size-24 shrink-0 overflow-hidden rounded-2xl bg-surface-2">
