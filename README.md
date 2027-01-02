@@ -132,3 +132,7 @@ The code is ready for ads (AdSense slots and `ads.txt`) and analytics, but the s
 ## Credits
 
 World recipes and photos: [TheMealDB](https://www.themealdb.com). Pakistani recipe photos: [Unsplash](https://unsplash.com) (each photographer is credited on the recipe page). Imported recipes belong to their publishers. Built by [Muhammad Shehryar](https://github.com/Shahryartariq).
+
+## License
+
+The code is under the [MIT license](LICENSE). Recipes and photos belong to the sources listed under Credits.
