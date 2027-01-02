@@ -128,6 +128,7 @@ The code is ready for ads (AdSense slots and `ads.txt`) and analytics, but the s
 - **Vercel:** the Hobby plan is for non-commercial use. Move to Pro before running ads.
 - **Gemini:** set billing alerts in Google AI Studio and pick `AI_DAILY_LIMIT` to match your budget.
 - **AdSense in the EU/UK** needs a certified consent banner.
+- **Imported recipes** never show ads: Google doesn't allow them on pages that show another site's content without adding to it.
 
 ## Credits
 

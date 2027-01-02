@@ -50,7 +50,8 @@ export default async function ImportPage({ searchParams }: { searchParams: Param
   }
 
   if (result.ok) {
-    return <RecipeView recipe={result.recipe} adSlot={process.env.NEXT_PUBLIC_ADSENSE_SLOT_RECIPE} />;
+    // No ad slot: Google doesn't allow ads on pages that show another site's content.
+    return <RecipeView recipe={result.recipe} />;
   }
 
   const site = hostname(url);
