@@ -1,4 +1,4 @@
--- Not applied yet. Run it by hand on the Neon database, outside a transaction.
+-- Applied to production on 2027-01-02. Run by hand on the Neon database, outside a transaction.
 --
 -- Bitebox clears old rate limit rows now and then with
 --   DELETE FROM bitebox_rate_limits WHERE reset_at < now() - interval '1 day'
