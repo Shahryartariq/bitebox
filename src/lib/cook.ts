@@ -247,6 +247,19 @@ export function findTimers(step: string): StepTimer[] {
   return found.sort((a, b) => a.at - b.at).map(({ label, seconds }) => ({ label, seconds }));
 }
 
+/**
+ * Roughly how long a recipe takes, from the times its steps mention plus a few minutes of getting
+ * ready for each ingredient. Undefined when the steps name no times, because then it's only a guess.
+ * A range counts at its short end, so this leans low; it's shown as "about".
+ */
+export function estimateMinutes(steps: string[], ingredientCount: number): number | undefined {
+  let seconds = 0;
+  for (const step of steps) for (const timer of findTimers(step)) seconds += timer.seconds;
+  if (!seconds) return undefined;
+  const total = seconds / 60 + Math.min(20, 5 + ingredientCount);
+  return Math.max(5, Math.round(total / 5) * 5);
+}
+
 /** 75 → "1:15", 3725 → "1:02:05". */
 export function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.ceil(totalSeconds));

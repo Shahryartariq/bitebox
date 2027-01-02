@@ -11,14 +11,15 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 ## What it does
 
 - **Search by dish, ingredient, cuisine or course.** About 800 recipes from [TheMealDB](https://www.themealdb.com), indexed on the server and ranked so title matches come before ingredient matches. Plurals and spelling variants match ("tomatoes" finds "tomato", "eggplant" finds "aubergine"). When nothing matches, typos are corrected ("chiken biryanni") and the page says so. Common dishes and ingredients also work in Urdu script ("بریانی").
-- **Pakistani recipes.** Biryani, chicken karahi, nihari, haleem, chapli and seekh kebabs, aloo gosht, daal chawal, chana chaat, pakoras, aloo paratha, chicken tikka, bhindi, kheer and gulab jamun, written for home kitchens with times and servings. Search understands other spellings ("kabab", "pakoray", "khichra") and Roman Urdu ("aloo", "gosht", "keema").
+- **Pakistani recipes.** Biryani, chicken karahi, nihari, haleem, chapli and seekh kebabs, aloo gosht, daal chawal, chana chaat, pakoras, aloo paratha, chicken tikka, bhindi, kheer, gulab jamun and doodh patti chai, written for home kitchens with times and servings. Search understands other spellings ("kabab", "pakoray", "khichra") and Roman Urdu ("aloo", "gosht", "keema").
 - **Cook with what you have.** Add the ingredients in your kitchen and Bitebox ranks recipes by how many of them each one uses and how little else you'd need to buy. The list is remembered in your browser, and opening someone else's link doesn't replace it.
-- **Import a recipe from any site.** Paste a link and Bitebox reads the schema.org Recipe data most food sites publish, then shows it in the same view with a link back to the publisher.
+- **Preview a recipe.** One tap shows the main ingredients rising out of the dish in the order they go in, each with its amount, before you start cooking.
+- **Import a recipe from any site.** Paste a link and Bitebox reads the schema.org Recipe data most food sites publish, then shows it in the same view with a link back to the publisher. Some large sites refuse to be read; for those, paste the recipe's text instead.
 - **Swap a missing ingredient.** Each ingredient has a "Don't have it?" button that suggests replacements with amounts for this recipe, how to use them, and how the taste or texture changes.
 - **Ask the kitchen helper.** One-tap questions (spicier, creamier, no oil, no salt, vegetarian, lighter, faster, what to serve with it) or your own question. Answers stream in as they're written.
 - **Let AI write it.** When a search finds nothing, Bitebox can write a recipe for it, using what you have.
-- **Cook mode.** One step at a time in large text, with the ingredients each step needs, timers, and the screen kept on. Timers keep running and ringing on every page and after a reload, and your amounts, ticks, swaps and current step are kept for a day.
-- **Shopping list.** Add what's missing from a recipe, sorted by shop section, and send it on WhatsApp. Switch to Double later and one tap updates the amounts.
+- **Cook mode.** One step at a time in large text, with the ingredients each step needs, timers (the recipe's or your own), and the screen kept on. Timers keep running and ringing on every page and after a reload, and your amounts, ticks, swaps, current step and questions to the helper are kept for a day.
+- **Shopping list.** Add what's missing from a recipe, sorted by shop section, and send it on WhatsApp. The same ingredient for two recipes is one row with the amounts added up, and what you tick off as bought is ticked on the recipe too. Switch to Double later and one tap updates the amounts.
 - **Take it with you.** Without accounts, everything stays in one browser, so the Saved page can download a backup file (saved recipes, notes, lists) and add it to another phone.
 - **Made for the kitchen.** Half, double or triple the amounts with proper kitchen fractions, tick off what you have, save recipes without an account, print a clean copy, light and dark themes, works on phones.
 
@@ -55,11 +56,19 @@ Bitebox is a recipe website with an AI kitchen helper. Search about 800 recipes 
 
 Imported recipes are cached for an hour, aren't stored, and their pages are `noindex`.
 
+**The preview.** The ingredient pictures are TheMealDB's cut-outs, looked up by name (whole name first, then word by word), so imported, pasted and AI recipes get them too; an ingredient without a picture shows its first letter. The preview only moves after a tap and stands still for people who asked for less motion.
+
+**Cooking times.** Bitebox's own recipes state their time. For TheMealDB's, which don't, the time is added up from the minutes the steps mention plus a little preparation, and shown as "About 40 min". Recipes whose steps name no times show none.
+
+**Timers and the phone.** A web page can't ring once the phone is locked or another app is in front. So the screen is kept on for the last half hour of a timer, and starting a timer asks to show a notification when it ends (`public/sw.js` exists only for that: it stores nothing and doesn't touch requests). Keeping Bitebox open is still the only sure way, and cook mode says so.
+
 **When something is slow or down.** A line at the top shows that the next page is loading. Offline, the page you're on stays and says what won't work. If TheMealDB doesn't answer, an instance keeps serving the last catalog it loaded; without one, search, `/cuisines`, the sitemap and the Pakistani pages still work from Bitebox's own recipes, and builds don't fail. When the day's catalog is due, visitors get the current one while a single reload runs.
 
-**What the browser keeps.** There are no accounts: saved recipes, the last 20 AI recipes, notes, lists, timers and cooking progress live in `localStorage` (see `src/lib/client/storage.ts` and the privacy page). Everything read back is checked first (`stored-shapes.ts`), so one damaged entry can't break a page. A backup file goes through the same checks, and restoring only adds.
+**What the browser keeps.** There are no accounts: saved recipes, the last 20 AI or pasted recipes, notes, lists, timers, cooking progress and the day's questions to the helper live in `localStorage` (see `src/lib/client/storage.ts` and the privacy page). A saved imported recipe is kept whole, so it still opens, and the helper still answers about it, when its site blocks or removes the page. Everything read back is checked first (`stored-shapes.ts`), so one damaged entry can't break a page. A backup file goes through the same checks, and restoring only adds. When the browser refuses to keep something (private window, storage full), a line at the bottom says so.
 
-**AI.** The kitchen helper never trusts recipe text from the browser for database or imported recipes: the server loads the recipe again by id or URL and builds the prompt itself. Prompts tell the model to treat recipe text as data, put food safety first and flag allergens. Swaps and AI recipes use structured output validated with Zod. Every AI route checks the request's origin, limits body size, and is rate limited per visitor (a daily-rotating hash of the IP, never the raw address) plus a site-wide daily budget so a traffic spike can't run up the Gemini bill.
+**Sharing.** A database or imported recipe is shared as its address. An AI or pasted recipe exists in one browser only, so Share packs the recipe into the link (`/create?r=…`, see `src/lib/client/share-link.ts`); nothing is stored on the server, and a recipe too long for a link is shared as text.
+
+**AI.** The kitchen helper doesn't trust recipe text from the browser for database recipes, or for imported ones while their site answers: the server loads the recipe again by id or URL and builds the prompt itself. Only when an imported page can no longer be read does it accept the browser's copy, length-checked like an AI recipe. Prompts tell the model to treat recipe text as data, put food safety first and flag allergens. Swaps and AI recipes use structured output validated with Zod. Every AI route checks the request's origin, limits body size, and is rate limited per visitor (a daily-rotating hash of the IP, never the raw address) plus a site-wide daily budget so a traffic spike can't run up the Gemini bill.
 
 **Database.** Postgres only holds rate limit counts, and the app makes its one table itself. Changes that should be run by hand are in `db/migrations`, each marked with whether it has been applied.
 
@@ -107,7 +116,9 @@ npx playwright test                                   # browser tests, desktop a
 
 The browser tests start the built site on port 3100. If something else uses that port, choose another: `E2E_PORT=3107 npx playwright test`. Each test visits as its own visitor, so tests don't use up each other's rate limits.
 
-The browser tests cover search, "what I have", scaling, swaps, the kitchen helper, saving, AI recipes, timers and cooking progress across pages, slow and lost connections, damaged or full browser storage, backups, the Back button, tap target sizes, the importer's address checks, themes, accessibility (axe, light and dark) on every page, phone layouts, security headers, structured data and the AI endpoints' input checks.
+On a slow or busy computer the page-to-page tests can time out at full speed; `npx playwright test --workers=3` is steadier.
+
+The browser tests cover search, "what I have", scaling, swaps, the kitchen helper, saving, AI recipes, the preview, pasted and shared recipes, saved copies of imports, the shopping list across recipes, timers and cooking progress across pages, slow and lost connections, damaged or full browser storage, backups, the Back button, tap target sizes, the importer's address checks, themes, accessibility (axe, light and dark) on every page, phone layouts, security headers, structured data and the AI endpoints' input checks.
 
 ## Before making money from it
 

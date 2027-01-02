@@ -549,6 +549,37 @@ export const PAKISTANI_RECIPES: LocalRecipe[] = [
     photo: { id: "1777613112969-d7511ddfbe15", by: "adz_mush" },
   },
   {
+    id: "pk-doodh-patti-chai",
+    title: "Doodh Patti Chai",
+    alsoKnownAs: ["Chai", "Karak chai", "Milk tea", "Tea", "Masala chai", "Chaye"],
+    summary:
+      "Strong black tea boiled with milk, cardamom and a little ginger until it turns a deep caramel colour. The cup that starts the day and ends every meal.",
+    category: "Breakfast",
+    tags: ["Drink", "Tea", "Quick"],
+    servings: "2 cups",
+    minutes: 12,
+    ingredients: [
+      i("1 cup", "water"),
+      i("4", "green cardamom pods, lightly crushed"),
+      i("2 cm piece", "ginger, crushed (optional)"),
+      i("2 tsp", "black tea leaves, or 2 tea bags"),
+      i("1 1/2 cups", "whole milk"),
+      i("2 tsp", "sugar, or to taste"),
+    ],
+    steps: [
+      "Put the water, cardamom and ginger in a small saucepan and bring to a boil.",
+      "Add the tea leaves and boil for 2 minutes, until the water is dark and smells strong.",
+      "Pour in the milk and bring it back to a boil. Stay with it: milk boils over quickly.",
+      "Lower the heat and simmer for 5 minutes, stirring now and then, until the chai is a deep caramel colour.",
+      "Stir in the sugar, strain into two cups and serve hot.",
+    ],
+    tips: [
+      "For karak chai, lift a ladle of chai and pour it back from a height a few times while it simmers.",
+      "Use full-fat milk. Thin milk makes thin chai.",
+    ],
+    photo: { id: "1762708156343-26472227daeb", by: "nikitakhowala" },
+  },
+  {
     id: "pk-gulab-jamun",
     title: "Gulab Jamun",
     alsoKnownAs: ["Gulab jaman", "Milk powder gulab jamun"],

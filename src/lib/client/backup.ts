@@ -26,6 +26,7 @@ import { usablePart } from "./stored-shapes";
  * anything, so opening the wrong file does no harm.
  */
 const FORMAT = "bitebox-backup";
+const VERSION = 1;
 const KEYS = [SAVED_KEY, NOTES_KEY, COOKED_KEY, LIST_KEY, PANTRY_KEY, AI_KEY];
 
 /** More than a full browser can hold; anything larger isn't a Bitebox backup. */
@@ -33,7 +34,7 @@ export const BACKUP_MAX_BYTES = 12_000_000;
 
 export function makeBackup(now = new Date()): string {
   const data = Object.fromEntries(KEYS.map((key) => [key, read<unknown>(key, null)]).filter(([, v]) => v !== null));
-  return JSON.stringify({ format: FORMAT, version: 1, savedAt: now.toISOString(), data }, null, 1);
+  return JSON.stringify({ format: FORMAT, version: VERSION, savedAt: now.toISOString(), data }, null, 1);
 }
 
 function joinBy<T>(mine: T[], theirs: T[], id: (item: T) => string): T[] {
@@ -62,8 +63,10 @@ export function restoreBackup(text: string): { recipes: number; items: number } 
   } catch {
     return null;
   }
-  const { format, data } = (file ?? {}) as { format?: unknown; data?: unknown };
+  const { format, version, data } = (file ?? {}) as { format?: unknown; version?: unknown; data?: unknown };
   if (format !== FORMAT || typeof data !== "object" || data === null) return null;
+  // A file from a newer Bitebox may hold things this one would read wrongly.
+  if (version !== undefined && version !== VERSION) return null;
   const theirs = <T>(key: string, empty: T): T =>
     (usablePart(key, (data as Record<string, unknown>)[key]) as T | undefined) ?? empty;
 

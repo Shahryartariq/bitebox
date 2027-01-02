@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { GeneratedRecipe } from "@/lib/ai/schemas";
 import { AiError, fetchAiRecipe } from "@/lib/client/ai";
+import { recipeFromLink } from "@/lib/client/share-link";
 import { aiRequestId, findKeptAi, keepAi, recipeKey, useKeptAi, useSaved } from "@/lib/client/storage";
 import { useHydrated } from "@/lib/client/use-hydrated";
 import type { Recipe } from "@/lib/types";
@@ -43,7 +44,22 @@ function Writing({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function CreateRecipe({ prompt, have, savedKey }: { prompt: string; have: string[]; savedKey?: string }) {
+/** What a kept recipe is filed under: the request for an AI recipe, the title for a pasted one. */
+const requestFor = (recipe: Recipe) =>
+  aiRequestId(recipe.source.kind === "ai" ? recipe.source.prompt : recipe.title, []);
+
+export function CreateRecipe({
+  prompt,
+  have,
+  savedKey,
+  shared,
+}: {
+  prompt: string;
+  have: string[];
+  savedKey?: string;
+  /** A recipe someone shared, packed into the link. */
+  shared?: string;
+}) {
   const router = useRouter();
   const { saved } = useSaved();
   const kept = useKeptAi();
@@ -52,6 +68,22 @@ export function CreateRecipe({ prompt, have, savedKey }: { prompt: string; have:
   const [draft, setDraft] = useState(prompt);
   const [attempt, setAttempt] = useState(0);
   const started = useRef<string | null>(null);
+  /** undefined while the link is being read, null when it can't be. */
+  const [sharedRecipe, setSharedRecipe] = useState<Recipe | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!shared) return;
+    let current = true;
+    void recipeFromLink(shared).then((recipe) => {
+      if (!current) return;
+      // Keep a copy, so the recipe is still here after a reload without the long link.
+      if (recipe) keepAi(requestFor(recipe), recipe);
+      setSharedRecipe(recipe);
+    });
+    return () => {
+      current = false;
+    };
+  }, [shared]);
 
   // Opening an AI recipe again: it lives only in this browser, saved or among the last ones written.
   const savedRecipe = savedKey
@@ -61,11 +93,11 @@ export function CreateRecipe({ prompt, have, savedKey }: { prompt: string; have:
 
   // Un-saving a recipe while looking at it shouldn't make it disappear.
   useEffect(() => {
-    if (savedRecipe?.source.kind === "ai") keepAi(aiRequestId(savedRecipe.source.prompt, []), savedRecipe);
+    if (savedRecipe && savedRecipe.source.kind !== "web") keepAi(requestFor(savedRecipe), savedRecipe);
   }, [savedRecipe]);
 
   useEffect(() => {
-    if (savedKey || !prompt) return;
+    if (savedKey || shared || !prompt) return;
     // Coming back to this page shows the recipe that was already written, not a new one.
     if (attempt === 0 && findKeptAi(request)) return;
     const runKey = `${request}|${attempt}`;
@@ -92,7 +124,24 @@ export function CreateRecipe({ prompt, have, savedKey }: { prompt: string; have:
     };
     // have is part of request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prompt, request, savedKey, attempt]);
+  }, [prompt, request, savedKey, shared, attempt]);
+
+  if (shared) {
+    if (sharedRecipe) return <RecipeView key={recipeKey(sharedRecipe)} recipe={sharedRecipe} />;
+    if (sharedRecipe === undefined) return <div className="h-[60dvh]" aria-hidden="true" />;
+    return (
+      <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6">
+        <h1 className="text-4xl sm:text-5xl">This link is incomplete</h1>
+        <p className="mt-4 text-muted">
+          A shared recipe travels inside its link, and part of this one is missing. Ask for the link again, and copy all
+          of it.
+        </p>
+        <Link href="/search" className="btn btn-quiet mt-6">
+          Find a recipe
+        </Link>
+      </div>
+    );
+  }
 
   if (savedKey) {
     if (savedRecipe) return <RecipeView key={savedKey} recipe={savedRecipe} />;
@@ -101,7 +150,8 @@ export function CreateRecipe({ prompt, have, savedKey }: { prompt: string; have:
       <div className="mx-auto max-w-3xl px-4 pt-12 sm:px-6">
         <h1 className="text-4xl sm:text-5xl">Recipe not found</h1>
         <p className="mt-4 text-muted">
-          AI recipes are kept only in the browser that asked for them. This one isn&apos;t here.
+          AI and pasted recipes are kept only in the browser they were made in. This one isn&apos;t here. Ask whoever
+          has it to tap Share, which sends a link with the whole recipe inside.
         </p>
         <Link href="/saved" className="btn btn-quiet mt-6">
           Back to saved recipes

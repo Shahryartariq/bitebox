@@ -1,12 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { unlockAudio, useTimers } from "@/lib/client/timers";
+import { askToNotify, canNotify, unlockAudio, useTimers } from "@/lib/client/timers";
+import { useWakeLock } from "@/lib/client/wake-lock";
 import { findTimers, formatSpan } from "@/lib/cook";
 import { mentionsAmount } from "@/lib/ingredients";
 import { TimerAnnouncer, TimerChips, useNow } from "./timer-bar";
-
-type WakeLock = { release: () => Promise<void> };
 
 function Icon({
   name,
@@ -88,8 +87,10 @@ export function CookMode({
   const ref = useRef<HTMLDialogElement>(null);
   const { timers, start } = useTimers();
   const now = useNow(open && timers.length > 0);
-  const [awake, setAwake] = useState(false);
+  // Keep the screen on while cooking.
+  const awake = useWakeLock(open);
   const [announce, setAnnounce] = useState("");
+  const [ownMinutes, setOwnMinutes] = useState("");
   const [marked, setMarked] = useState(false);
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const lastPage = steps.length + 1;
@@ -105,44 +106,12 @@ export function CookMode({
 
   useEffect(() => () => document.documentElement.classList.remove("overflow-hidden"), []);
 
-  // Keep the screen on while cooking, and ask again when the cook comes back to the tab.
-  useEffect(() => {
-    if (!open) return;
-    let lock: WakeLock | null = null;
-    let cancelled = false;
-    const request = async () => {
-      try {
-        const api = (navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<WakeLock> } }).wakeLock;
-        if (!api || document.visibilityState !== "visible") return;
-        const next = await api.request("screen");
-        if (cancelled) {
-          await next.release();
-          return;
-        }
-        lock = next;
-        setAwake(true);
-      } catch {
-        setAwake(false);
-      }
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void request();
-    };
-    void request();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      cancelled = true;
-      document.removeEventListener("visibilitychange", onVisible);
-      void lock?.release().catch(() => {});
-      setAwake(false);
-    };
-  }, [open]);
-
   const go = useCallback(
     (next: number) => {
       const target = Math.max(0, Math.min(lastPage, next));
       onPage(target);
-      setMarked(false);
+      // Going back a step and forward again isn't cooking it a second time.
+      if (target <= 1) setMarked(false);
       setAnnounce(
         target === 0 ? "Get ready" : target === lastPage ? "All steps done" : `Step ${target} of ${steps.length}`,
       );
@@ -153,6 +122,7 @@ export function CookMode({
 
   function startTimer(step: number, seconds: number) {
     unlockAudio();
+    askToNotify();
     start({ step, seconds, recipe: { title, href } });
     setAnnounce(`Timer started: ${formatSpan(seconds)}.`);
   }
@@ -222,6 +192,14 @@ export function CookMode({
           {timers.length ? (
             <div className="space-y-2 px-3 pt-3 sm:px-5">
               {mine.length ? <TimerChips timers={mine} now={now} /> : null}
+              {timers.some((t) => !t.done) ? (
+                <p className="text-sm text-muted">
+                  Keep Bitebox open while a timer runs.{" "}
+                  {canNotify()
+                    ? "If you switch to another app, a notification tells you when time's up."
+                    : "It can't ring once the phone is locked or another app is in front."}
+                </p>
+              ) : null}
               {others.length ? (
                 <div>
                   <p className="mb-1 truncate text-sm font-semibold text-muted">
@@ -305,6 +283,35 @@ export function CookMode({
                     ))}
                   </ul>
                 ) : null}
+                <form
+                  className="mt-6 flex flex-wrap items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const minutes = Number(ownMinutes);
+                    if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) return;
+                    startTimer(step, Math.round(minutes * 60));
+                    setOwnMinutes("");
+                  }}
+                >
+                  <label htmlFor="own-timer" className="text-sm font-semibold text-muted">
+                    Your own timer
+                  </label>
+                  <input
+                    id="own-timer"
+                    value={ownMinutes}
+                    onChange={(e) => setOwnMinutes(e.target.value)}
+                    type="number"
+                    inputMode="decimal"
+                    min={0.5}
+                    max={1440}
+                    step="any"
+                    placeholder="Minutes"
+                    className="field min-h-11 w-28"
+                  />
+                  <button type="submit" className="btn btn-quiet btn-sm min-h-11" disabled={!ownMinutes.trim()}>
+                    Start
+                  </button>
+                </form>
                 {perStep[step - 1]?.length ? (
                   <div className="mt-8 rounded-2xl bg-surface-2 p-5">
                     <h3 className="text-lg">For this step</h3>

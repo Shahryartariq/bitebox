@@ -59,8 +59,11 @@ export async function readBody<S extends z.ZodType>(
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
-    const first = parsed.error.issues[0];
-    return { ok: false, response: jsonError(400, first?.message ?? "The request is missing something.") };
+    // Messages written for people are passed on; the checker's own wording ("Invalid string: must
+    // match pattern…") means nothing to a visitor.
+    const first = parsed.error.issues[0]?.message;
+    const ours = first && !/^(?:Invalid|Too (?:big|small)|Unrecognized|Expected)\b/.test(first) ? first : undefined;
+    return { ok: false, response: jsonError(400, ours ?? "The request is missing something or isn't valid.") };
   }
   return { ok: true, data: parsed.data };
 }

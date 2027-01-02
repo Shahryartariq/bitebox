@@ -3,7 +3,9 @@ export type RecipeSource =
   | { kind: "mealdb"; id: string }
   | { kind: "bitebox"; id: string }
   | { kind: "web"; url: string; site: string }
-  | { kind: "ai"; prompt: string };
+  | { kind: "ai"; prompt: string }
+  /** Typed or pasted in by the cook; like an AI recipe, it only exists in their browser. */
+  | { kind: "pasted" };
 
 export interface Ingredient {
   /** Amount as written, e.g. "1/2 cup" or "2 cloves". May be empty. */
@@ -44,8 +46,10 @@ export interface RecipeSummary {
   image: string;
   cuisine?: string;
   category?: string;
-  /** Total time, when known (Bitebox's own recipes). */
+  /** Total time, when known (Bitebox's own recipes) or worked out from the times in the steps. */
   minutes?: number;
+  /** The time is a guess from the steps, so it's shown as "about". */
+  minutesEstimated?: boolean;
 }
 
 export interface Cuisine {

@@ -43,7 +43,12 @@ export function RecipeCard({
         </Link>
       </h3>
       <p className="mt-0.5 flex flex-wrap gap-x-2.5 text-[0.8rem] text-muted sm:mt-1 sm:gap-x-3 sm:text-sm">
-        {recipe.minutes ? <span className="font-semibold text-ink">{formatMinutes(recipe.minutes)}</span> : null}
+        {recipe.minutes ? (
+          <span className="font-semibold text-ink">
+            {recipe.minutesEstimated ? "About " : ""}
+            {formatMinutes(recipe.minutes)}
+          </span>
+        ) : null}
         {recipe.cuisine ? <span>{recipe.cuisine}</span> : null}
         {recipe.category ? <span>{recipe.category}</span> : null}
       </p>
